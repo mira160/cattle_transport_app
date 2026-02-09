@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Транспорт на сегодня</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .header {
+            background-color: #4361ee;
+            color: white;
+            padding: 20px 0;
+            margin-bottom: 30px;
+        }
+        .transport-card {
+            border: 2px solid #e9ecef;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+        .transport-card:hover {
+            border-color: #4361ee;
+            background-color: #f8f9ff;
+        }
+        .capacity-badge {
+            background-color: #e7f1ff;
+            color: #4361ee;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .quantity-input {
+            width: 80px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .btn-save {
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 class="h3 mb-1">🚛 Транспорт на сегодня</h1>
+                    <p class="mb-0">Укажите количество доступных единиц транспорта по типам</p>
+                </div>
+                <div>
+                    <a href="/" class="btn btn-light btn-sm">← На главную</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="row">
+            <div class="col-lg-8">
+                <!-- Форма ввода транспорта -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">📋 Справочник транспорта (из ТЗ)</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="transport-list">
+                            {% for vehicle in transport_types %}
+                            <div class="transport-card">
+                                <div class="row align-items-center">
+                                    <div class="col-md-6">
+                                        <h6 class="mb-1">{{ vehicle.name }}</h6>
+                                        <div class="d-flex align-items-center">
+                                            <span class="badge bg-primary me-2">{{ vehicle.short }}</span>
+                                            <span class="capacity-badge">Вместимость: {{ vehicle.capacity_kg|int / 1000 }} тонн</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="d-flex align-items-center justify-content-end">
+                                            <button class="btn btn-outline-secondary btn-sm minus-btn" onclick="changeQuantity('{{ vehicle.short }}', -1)">
+                                                −
+                                            </button>
+                                            <input type="number" 
+                                                   id="input-{{ vehicle.short }}" 
+                                                   class="form-control quantity-input mx-2" 
+                                                   value="0" 
+                                                   min="0" 
+                                                   max="50"
+                                                   onchange="updateQuantity('{{ vehicle.short }}', this.value)">
+                                            <button class="btn btn-outline-secondary btn-sm plus-btn" onclick="changeQuantity('{{ vehicle.short }}', 1)">
+                                                +
+                                            </button>
+                                            <span class="ms-3 text-muted">
+                                                <span id="total-{{ vehicle.short }}">0</span> ед.
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Итоговая информация -->
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0">📊 Итоги по транспорту</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <p class="mb-2"><strong>Всего единиц транспорта:</strong></p>
+                                <h2 id="total-vehicles" class="text-success">0</h2>
+                            </div>
+                            <div class="col-md-6">
+                                <p class="mb-2"><strong>Общая вместимость:</strong></p>
+                                <h2 id="total-capacity" class="text-success">0 тонн</h2>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <p class="mb-1"><strong>Распределение:</strong></p>
+                            <div id="transport-summary" class="text-muted">
+                                Транспорт не указан
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <!-- Панель управления -->
+                <div class="card sticky-top" style="top: 20px;">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">🚀 Управление</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-success btn-lg btn-save" onclick="saveTransport()">
+                                💾 Сохранить транспорт
+                            </button>
+                            <button class="btn btn-outline-secondary" onclick="resetAll()">
+                                🔄 Сбросить всё
+                            </button>
+                            <button class="btn btn-outline-secondary" onclick="setDefault()">
+                                ⚡ Установить типовые значения
+                            </button>
+                        </div>
+                        
+                        <hr>
+                        
+                        <div class="alert alert-info">
+                            <h6>💡 Подсказка:</h6>
+                            <p class="small mb-0">
+                                • Нажмите "+"/"-" для изменения количества<br>
+                                • Или введите число прямо в поле<br>
+                                • Сохраните данные перед переходом к заявкам
+                            </p>
+                        </div>
+                        
+                        <div class="alert alert-warning small">
+                            <strong>📋 По ТЗ:</strong>
+                            <p class="mb-0">
+                                Каждый день от логистов поступает наличие единиц транспорта по его типу. 
+                                Это транспорт должен перевозить животных КРС.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="card-footer text-center">
+                        <a href="/requests" class="btn btn-outline-primary w-100">
+                            Далее: Заявки на перевозку →
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно успеха -->
+    <div class="modal fade" id="successModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title">✅ Успешно!</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="success-message">Данные успешно сохранены</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-success" data-bs-dismiss="modal">ОК</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Данные о транспорте из шаблона
+        const transportData = {{ transport_types|tojson }};
+        
+        // Текущие значения
+        let quantities = {};
+        
+        // Инициализация
+        transportData.forEach(vehicle => {
+            quantities[vehicle.short] = 0;
+        });
+        
+        // Обновить отображение для конкретного транспорта
+        function updateDisplay(vehicleShort) {
+            const quantity = quantities[vehicleShort];
+            document.getElementById(`input-${vehicleShort}`).value = quantity;
+            document.getElementById(`total-${vehicleShort}`).textContent = quantity;
+            
+            // Обновить итоги
+            updateTotals();
+        }
+        
+        // Изменить количество
+        function changeQuantity(vehicleShort, delta) {
+            const newValue = quantities[vehicleShort] + delta;
+            if (newValue >= 0) {
+                quantities[vehicleShort] = newValue;
+                updateDisplay(vehicleShort);
+            }
+        }
+        
+        // Обновить через поле ввода
+        function updateQuantity(vehicleShort, value) {
+            const numValue = parseInt(value) || 0;
+            if (numValue >= 0) {
+                quantities[vehicleShort] = numValue;
+                updateDisplay(vehicleShort);
+            }
+        }
+        
+        // Обновить итоговые значения
+        function updateTotals() {
+            let totalVehicles = 0;
+            let totalCapacity = 0;
+            let summary = [];
+            
+            transportData.forEach(vehicle => {
+                const qty = quantities[vehicle.short];
+                if (qty > 0) {
+                    totalVehicles += qty;
+                    totalCapacity += qty * vehicle.capacity_kg;
+                    summary.push(`${qty} × ${vehicle.short}`);
+                }
+            });
+            
+            document.getElementById('total-vehicles').textContent = totalVehicles;
+            document.getElementById('total-capacity').textContent = (totalCapacity / 1000).toFixed(1) + ' тонн';
+            
+            if (summary.length > 0) {
+                document.getElementById('transport-summary').innerHTML = summary.join(', ');
+            } else {
+                document.getElementById('transport-summary').textContent = 'Транспорт не указан';
+            }
+        }
+        
+        // Сохранить данные на сервер
+        function saveTransport() {
+            const transportList = [];
+            
+            transportData.forEach(vehicle => {
+                const qty = quantities[vehicle.short];
+                if (qty > 0) {
+                    transportList.push({
+                        type: vehicle.short,
+                        name: vehicle.name,
+                        quantity: qty,
+                        capacity: vehicle.capacity_kg
+                    });
+                }
+            });
+            
+            fetch('/api/save_transport', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(transportList)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    document.getElementById('success-message').textContent = data.message;
+                    const modal = new bootstrap.Modal(document.getElementById('successModal'));
+                    modal.show();
+                } else {
+                    alert('Ошибка: ' + data.error);
+                }
+            })
+            .catch(error => {
+                alert('Ошибка соединения: ' + error);
+            });
+        }
+        
+        // Сбросить все значения
+        function resetAll() {
+            if (confirm('Сбросить все значения к нулю?')) {
+                transportData.forEach(vehicle => {
+                    quantities[vehicle.short] = 0;
+                    updateDisplay(vehicle.short);
+                });
+            }
+        }
+        
+        // Установить типовые значения (для теста)
+        function setDefault() {
+            quantities['24т'] = 3;
+            quantities['15т'] = 2;
+            quantities['18т'] = 1;
+            quantities['ГАЗ'] = 1;
+            
+            transportData.forEach(vehicle => {
+                updateDisplay(vehicle.short);
+            });
+        }
+        
+        // Инициализация при загрузке
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTotals();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,3721 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Карта биобезопасности ферм БМК</title>
+    <!-- Добавьте этот блок сразу после <body> -->
+<div style="position: fixed; top: 10px; left: 10px; z-index: 1000;">
+    <a href="/" class="btn btn-light btn-sm">
+        ← На главную
+    </a>
+</div>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+          crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+            crossorigin=""></script>
+    
+    <!-- Leaflet Routing Machine CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+    
+    <!-- SheetJS для чтения Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    
+    <!-- Bootstrap для стилей -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <style>
+        body {
+            padding-top: 80px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+        }
+        .header-card {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1030;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 0;
+            border-radius: 0;
+            margin-bottom: 0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .header-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 15px;
+        }
+        #map {
+            height: 75vh;
+            border-radius: 10px;
+            border: 2px solid #ddd;
+            margin-top: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .legend {
+            padding: 12px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            line-height: 1.6;
+            font-size: 0.9em;
+        }
+        .status-1 { color: #28a745; font-weight: bold; }
+        .status-2 { color: #ffc107; font-weight: bold; }
+        .status-3 { color: #fd7e14; font-weight: bold; }
+        .status-4 { color: #dc3545; font-weight: bold; }
+        .status-5 { color: #8b0000; font-weight: bold; }
+        .custom-popup .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+            border-left: 5px solid;
+            max-width: 300px;
+        }
+        .popup-status-1 { border-left-color: #28a745 !important; }
+        .popup-status-2 { border-left-color: #ffc107 !important; }
+        .popup-status-3 { border-left-color: #fd7e14 !important; }
+        .popup-status-4 { border-left-color: #dc3545 !important; }
+        .popup-status-5 { border-left-color: #8b0000 !important; }
+        .popup-status-s { border-left-color: #007bff !important; }
+        #statusSummary {
+            font-size: 0.9em;
+            margin-top: 10px;
+        }
+        .card {
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            margin-bottom: 15px;
+        }
+        .filter-badge {
+            cursor: pointer;
+            margin-right: 5px;
+            margin-bottom: 5px;
+            padding: 5px 10px;
+        }
+        .farm-table {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .table-hover tbody tr:hover {
+            background-color: rgba(0,0,0,0.03);
+        }
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            border-radius: 10px;
+        }
+        .farm-label {
+            background: rgba(255, 255, 255, 0.8);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            border: 1px solid #ccc;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        .movement-matrix {
+            font-size: 0.8em;
+        }
+        .movement-matrix th, .movement-matrix td {
+            text-align: center;
+            padding: 4px !important;
+            border: 1px solid #dee2e6 !important;
+        }
+        .movement-c { 
+            background-color: #d4edda !important; 
+            color: #155724 !important; 
+            font-weight: bold;
+        }
+        .movement-c-star { 
+            background-color: #fff3cd !important; 
+            color: #856404 !important;
+            font-weight: bold;
+        }
+        .movement-d { 
+            background-color: #f8d7da !important; 
+            color: #721c24 !important;
+            font-weight: bold;
+        }
+        .movement-a { 
+            background-color: #d1ecf1 !important; 
+            color: #0c5460 !important;
+            font-weight: bold;
+        }
+        .movement-b { 
+            background-color: #f8d7da !important; 
+            color: #721c24 !important;
+            font-weight: bold;
+        }
+        .legend-color-box {
+            display: inline-block;
+            width: 15px;
+            height: 15px;
+            margin-right: 5px;
+            vertical-align: middle;
+            border-radius: 2px;
+        }
+        .matrix-legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 3px;
+            font-size: 0.8em;
+        }
+        .matrix-legend-color {
+            width: 20px;
+            height: 20px;
+            margin-right: 8px;
+            border-radius: 3px;
+            border: 1px solid #ddd;
+        }
+        .debug-info {
+            font-size: 0.7em;
+            color: #666;
+            font-family: monospace;
+            max-height: 150px;
+            overflow-y: auto;
+            background: #f8f9fa;
+            padding: 5px;
+            border-radius: 3px;
+            margin-top: 5px;
+            border: 1px solid #dee2e6;
+        }
+        .debug-toggle {
+            cursor: pointer;
+            color: #007bff;
+            font-size: 0.8em;
+            margin-top: 5px;
+        }
+        .search-container {
+            margin-bottom: 10px;
+        }
+        .search-results {
+            position: absolute;
+            z-index: 1000;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            display: none;
+            width: 100%;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .search-result-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+        .search-result-item:hover {
+            background-color: #f8f9fa;
+        }
+        .search-result-item:last-child {
+            border-bottom: none;
+        }
+        .search-result-name {
+            font-weight: bold;
+        }
+        .search-result-details {
+            font-size: 0.8em;
+            color: #666;
+        }
+        .highlighted-marker {
+            z-index: 1000 !important;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        .search-highlight {
+            background-color: yellow;
+            font-weight: bold;
+        }
+        .search-section {
+            margin-top: 0;
+        }
+        .bg-orange {
+            background-color: #fd7e14 !important;
+        }
+        .bg-dark-red {
+            background-color: #8b0000 !important;
+        }
+        .bg-opacity-100 {
+            opacity: 1 !important;
+        }
+        .bg-opacity-25 {
+            opacity: 0.25 !important;
+        }
+        .no-coordinates {
+            font-style: italic;
+            color: #999;
+        }
+        .routing-control {
+            margin-top: 10px;
+            padding: 10px;
+            background: white;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .routing-select {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+        .routing-btn {
+            width: 100%;
+            margin-top: 5px;
+        }
+        .route-info {
+            font-size: 0.9em;
+            padding: 8px;
+            background: #e9ecef;
+            border-radius: 4px;
+            margin-top: 5px;
+        }
+        .custom-marker {
+            filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3));
+        }
+        .marker-circle {
+            border-radius: 50% !important;
+        }
+        .waypoint-list {
+            margin-top: 10px;
+            max-height: 150px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 5px;
+        }
+        .waypoint-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px;
+            border-bottom: 1px solid #eee;
+        }
+        .waypoint-item:last-child {
+            border-bottom: none;
+        }
+        .waypoint-number {
+            background: #007bff;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .waypoint-name {
+            flex-grow: 1;
+            margin-left: 10px;
+            font-size: 14px;
+        }
+        .waypoint-actions {
+            display: flex;
+            gap: 5px;
+        }
+        .vehicle-type-select {
+            margin-bottom: 10px;
+        }
+        .safety-alert {
+            padding: 8px;
+            border-radius: 4px;
+            margin-top: 5px;
+            font-size: 0.9em;
+        }
+        .safety-safe {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .safety-warning {
+            background-color: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        .safety-danger {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .transport-requirements {
+            font-size: 0.8em;
+            margin-top: 5px;
+            padding: 5px;
+            background: #f8f9fa;
+            border-radius: 3px;
+            border-left: 3px solid #6c757d;
+        }
+        .reference-section {
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #eee;
+        }
+        .reference-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .accordion-button {
+            padding: 0.5rem 1rem;
+            font-size: 0.9rem;
+        }
+        .accordion-body {
+            padding: 1rem;
+            font-size: 0.85rem;
+        }
+        .visitor-table {
+            font-size: 0.8em;
+        }
+        .visitor-table th, .visitor-table td {
+            padding: 4px 8px;
+            vertical-align: top;
+        }
+        .washing-rules-table {
+            font-size: 0.8em;
+        }
+        .washing-rules-table th, .washing-rules-table td {
+            padding: 4px 8px;
+            vertical-align: middle;
+        }
+        .rule-note {
+            font-size: 0.75em;
+            color: #666;
+            font-style: italic;
+        }
+        .badge-group {
+            font-size: 0.7em;
+            padding: 2px 6px;
+            border-radius: 10px;
+        }
+        .group-1 { background-color: #28a745; color: white; }
+        .group-2 { background-color: #ffc107; color: #000; }
+        .group-3 { background-color: #fd7e14; color: white; }
+        .group-4 { background-color: #dc3545; color: white; }
+        .group-5 { background-color: #8b0000; color: white; }
+        .group-0 { background-color: #808080; color: white; }
+        .group-s { background-color: #007bff; color: white; }
+        
+        /* Плагин установки */
+        .plugin-alert {
+            position: fixed;
+            top: 100px;
+            right: 20px;
+            z-index: 1050;
+            max-width: 400px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            animation: slideIn 0.5s ease-out;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        /* Статические точки - синие маркеры */
+        .static-marker {
+            background-color: #007bff !important;
+            color: white !important;
+            font-weight: bold;
+            border: 2px solid white !important;
+        }
+        .marker-special {
+            font-size: 14px !important;
+        }
+        
+        /* Кнопка установки плагина в заголовке */
+        #installPluginBtn {
+            margin-left: 10px;
+        }
+        
+        /* Управление подразделениями - ЛЕВЫЙ НИЖНИЙ УГОЛ */
+        .subdivision-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 15px rgba(0,0,0,0.2);
+            width: 280px;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #dee2e6;
+            transition: max-height 0.3s ease;
+        }
+        
+        .subdivision-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .subdivision-toggle label {
+            font-weight: 600;
+            font-size: 0.9em;
+            color: #495057;
+            cursor: pointer;
+        }
+        
+        .subdivision-legend-list {
+            max-height: 250px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        
+        .subdivision-legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            padding: 8px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 1px solid transparent;
+            min-height: 40px;
+        }
+        
+        .subdivision-legend-item:hover {
+            background-color: #f8f9fa;
+            border-color: #dee2e6;
+        }
+        
+        .subdivision-legend-color {
+            width: 20px;
+            height: 20px;
+            margin-right: 12px;
+            border-radius: 4px;
+            border: 1px solid rgba(0,0,0,0.2);
+            flex-shrink: 0;
+        }
+        
+        .subdivision-legend-name {
+            font-size: 0.9em;
+            flex-grow: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .subdivision-legend-count {
+            font-size: 0.8em;
+            color: #6c757d;
+            background-color: #e9ecef;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-left: 5px;
+            flex-shrink: 0;
+            min-width: 30px;
+            text-align: center;
+        }
+        
+        .subdivision-controls-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .subdivision-controls-title {
+            font-weight: 600;
+            font-size: 1em;
+            color: #343a40;
+        }
+        
+        .form-check-input:checked {
+            background-color: #28a745;
+            border-color: #28a745;
+        }
+        
+        .subdivision-item-hidden {
+            opacity: 0.5;
+            background-color: #f8f9fa;
+        }
+        
+        .subdivision-item-hidden .subdivision-legend-color {
+            opacity: 0.5;
+        }
+        
+        .subdivision-toggle-btn {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            cursor: pointer;
+        }
+        
+        .subdivision-toggle-btn:hover {
+            background-color: #0069d9;
+        }
+        
+        /* Кнопка скрытия легенды подразделений */
+        .hide-legend-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            color: #6c757d;
+            cursor: pointer;
+            font-size: 0.8em;
+            padding: 3px 8px;
+            border-radius: 4px;
+            z-index: 1001;
+        }
+        
+        .hide-legend-btn:hover {
+            background-color: #e9ecef;
+            color: #495057;
+        }
+        
+        .legend-collapsed .subdivision-legend-list,
+        .legend-collapsed .subdivision-toggle,
+        .legend-collapsed .subdivision-status {
+            display: none;
+        }
+        
+        .legend-collapsed {
+            max-height: 60px;
+            padding: 10px;
+        }
+        
+        .legend-collapsed .subdivision-controls-header {
+            margin-bottom: 0;
+        }
+        
+        /* Легенда статусов на карте - ПРАВЫЙ НИЖНИЙ УГОЛ */
+        .map-status-legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: white;
+            padding: 12px 14px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            max-width: 220px;
+        }
+        
+        .map-legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 0.85em;
+        }
+        
+        .map-legend-color {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            border-radius: 3px;
+            border: 1px solid rgba(0,0,0,0.3);
+        }
+        
+        .plugin-instructions {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-size: 0.9em;
+        }
+        
+        .plugin-code {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.8em;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        
+        /* Кнопки управления точками маршрута */
+        .waypoint-controls {
+            display: flex;
+            gap: 5px;
+        }
+        
+        .waypoint-move-btn {
+            padding: 2px 8px;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            background: white;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        .waypoint-move-btn:hover {
+            background: #f8f9fa;
+        }
+        
+        .waypoint-move-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        /* Стили для таблицы ферм с группировкой по подразделениям */
+        .subdivision-group {
+            background-color: #f8f9fa !important;
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+        
+        .subdivision-group td {
+            padding-top: 12px !important;
+            padding-bottom: 6px !important;
+            border-top: 2px solid #dee2e6 !important;
+        }
+        
+        .farm-row {
+            transition: all 0.2s ease;
+        }
+        
+        .farm-row:hover {
+            background-color: rgba(0,123,255,0.05) !important;
+        }
+        
+        .subdivision-status {
+            font-size: 0.8em;
+            color: #6c757d;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #eee;
+        }
+        
+        /* Стили для информации о маршруте */
+        .route-details-expanded {
+            font-size: 0.85em;
+            margin-top: 10px;
+        }
+        
+        .route-stats {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 5px;
+            padding: 8px;
+            background: #f8f9fa;
+            border-radius: 6px;
+            border-left: 3px solid #007bff;
+        }
+        
+        .route-stat-item {
+            text-align: center;
+            flex: 1;
+        }
+        
+        .route-stat-value {
+            font-weight: bold;
+            font-size: 1.1em;
+            color: #007bff;
+        }
+        
+        .route-stat-label {
+            font-size: 0.75em;
+            color: #6c757d;
+        }
+        
+        .route-segments {
+            margin-top: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .route-segment {
+            padding: 8px;
+            margin-bottom: 5px;
+            background: white;
+            border-radius: 4px;
+            border-left: 3px solid #28a745;
+        }
+        
+        .route-segment-warning {
+            border-left-color: #ffc107;
+        }
+        
+        .route-segment-danger {
+            border-left-color: #dc3545;
+        }
+        
+        /* Стили для кнопки сворачивания легенды */
+        .collapse-btn {
+            float: right;
+            background: none;
+            border: none;
+            color: #666;
+            cursor: pointer;
+            font-size: 0.8em;
+            padding: 2px 5px;
+        }
+        
+        .collapse-btn:hover {
+            color: #333;
+        }
+        
+        .legend-collapsed {
+            padding: 5px 10px;
+        }
+        
+        .legend-collapsed .legend-details {
+            display: none;
+        }
+        
+        .legend-collapsed .collapse-btn i {
+            transform: rotate(180deg);
+        }
+        
+        /* Скрытие панели маршрутизации */
+        .leaflet-routing-container {
+            display: none !important;
+        }
+        
+        .route-distance {
+            font-weight: bold;
+            color: #28a745;
+        }
+        
+        .route-time {
+            font-weight: bold;
+            color: #007bff;
+        }
+        
+        /* Улучшенные стили для легенды подразделений */
+        .subdivision-controls::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .subdivision-controls::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 3px;
+        }
+        
+        .subdivision-controls::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 3px;
+        }
+        
+        .subdivision-controls::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+        
+        /* Прокрутка для длинных названий подразделений */
+        .subdivision-legend-name {
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            max-width: 160px;
+        }
+        
+        /* Цвета ореолов подразделений */
+        .subdivision-halo {
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- Фиксированный заголовок -->
+    <div class="header-card">
+        <div class="header-container">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h1 class="h3 mb-0">🐄 Карта биобезопасности ферм БМК</h1>
+                    <p class="mb-0 small">Визуализация статусов ферм по принципу биобезопасности</p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <div class="btn-group" role="group">
+                        <input type="file" class="form-control" id="excelFile" accept=".xlsx,.xls" style="display:none;">
+                        <button class="btn btn-light btn-sm" onclick="document.getElementById('excelFile').click()">
+                            📁 Загрузить Excel
+                        </button>
+                        <button class="btn btn-warning btn-sm" id="installPluginBtn" onclick="showPluginInstallDialog()">
+                            🔧 Установить плагин
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Диалог установки плагина -->
+    <div id="pluginDialog" class="modal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">🚚 Установка плагина маршрутизации</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        Для построения маршрутов необходим плагин Leaflet Routing Machine.
+                    </div>
+                    
+                    <div class="mb-3">
+                        <button class="btn btn-primary w-100 mb-2" onclick="installRoutingPlugin()">
+                            🔄 Автоматическая установка
+                        </button>
+                        <p class="small text-muted mb-0 text-center">Рекомендуемый способ</p>
+                    </div>
+                    
+                    <hr>
+                    
+                    <div class="plugin-instructions">
+                        <strong>📋 Ручная установка:</strong>
+                        <p class="mb-1">Добавьте в &lt;head&gt; вашей HTML-страницы:</p>
+                        <div class="plugin-code">
+                            &lt;link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" /&gt;<br>
+                            &lt;script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"&gt;&lt;/script&gt;
+                        </div>
+                        <p class="mb-0">После добавления обновите страницу.</p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container-fluid mt-3">
+        <!-- Основной контент -->
+        <div class="row">
+            <!-- Левая колонка: Карта -->
+            <div class="col-lg-8 col-md-7 mb-3">
+                <div class="card">
+                    <div class="card-body p-2 position-relative">
+                        <div id="map"></div>
+                        <div id="mapLoading" class="loading-overlay d-none">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Загрузка...</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Панель управления подразделениями (левый нижний угол карты) -->
+                        <div class="subdivision-controls" id="subdivisionControls">
+                            <div class="subdivision-controls-header">
+                                <div class="subdivision-controls-title">🗺️ Подразделения</div>
+                                <button class="hide-legend-btn" onclick="toggleSubdivisionLegend()" title="Скрыть/показать легенду">
+                                    <span id="legendIcon">▼</span>
+                                </button>
+                            </div>
+                            <div class="subdivision-toggle">
+                                <label for="toggleSubdivisions" style="font-size: 0.9em;">
+                                    Показать зоны на карте:
+                                </label>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="toggleSubdivisions" checked 
+                                           onchange="toggleSubdivisionVisibility(this.checked)">
+                                </div>
+                            </div>
+                            <div class="subdivision-toggle">
+                                <label for="toggleAllSubdivisions" style="font-size: 0.9em;">
+                                    Показать все подразделения:
+                                </label>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="toggleAllSubdivisions" checked 
+                                           onchange="toggleAllSubdivisions(this.checked)">
+                                </div>
+                            </div>
+                            <div id="subdivisionLegendList" class="subdivision-legend-list">
+                                <!-- Легенда подразделений будет заполнена динамически -->
+                                <div class="text-center text-muted" id="noSubdivisionsMessage">
+                                    Загрузка подразделений...
+                                </div>
+                            </div>
+                            <div class="subdivision-status" id="subdivisionStatus">
+                                Загрузка...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Панель маршрутизации -->
+                <div class="card">
+                    <div class="card-header bg-white">
+                        <h6 class="mb-0">🚚 Планирование перевозок</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="routing-control">
+                            <!-- Выбор типа транспорта -->
+                            <div class="row mb-3">
+                                <div class="col-12">
+                                    <label class="form-label small">Тип транспорта:</label>
+                                    <select id="vehicleType" class="form-select vehicle-type-select">
+                                        <option value="animal">🐄 Скотовоз (перевозка животных)</option>
+                                        <option value="feed">🌾 Кормовоз</option>
+                                        <option value="waste">🗑️ Ассенизатор</option>
+                                        <option value="dead">⚰️ Труповозка</option>
+                                        <option value="fuel">⛽ Топливозаправщик</option>
+                                        <option value="other">🚛 Прочий транспорт</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <!-- Выбор ферм -->
+                            <div class="row mb-2">
+                                <div class="col-md-8">
+                                    <select id="farmSelect" class="form-select routing-select">
+                                        <option value="">Выберите ферму для добавления в маршрут</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <button class="btn btn-success routing-btn" onclick="addWaypoint()">
+                                        ➕ Добавить
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <!-- Список точек маршрута -->
+                            <div class="waypoint-list" id="waypointList">
+                                <!-- Точки будут добавляться динамически -->
+                            </div>
+                            
+                            <!-- Управление маршрутом -->
+                            <div class="row mt-3">
+                                <div class="col-md-6">
+                                    <button class="btn btn-primary w-100" onclick="calculateRoute()" id="calculateRouteBtn">
+                                        🚗 Построить маршрут
+                                    </button>
+                                </div>
+                                <div class="col-md-6">
+                                    <button class="btn btn-outline-danger w-100" onclick="clearRoute()">
+                                        Очистить всё
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <!-- Информация о маршруте -->
+                            <div id="routeInfo" class="route-info mt-2 d-none">
+                                <strong>📊 Информация о маршруте:</strong>
+                                <div id="routeDetails"></div>
+                                <div id="routeStats" class="route-stats mt-2"></div>
+                                <div id="routeSegments" class="route-segments mt-2"></div>
+                                <div id="safetyCheck" class="mt-2"></div>
+                                <div id="transportRequirements" class="transport-requirements mt-2"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Статистика -->
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="card-title">📊 Статистика</h6>
+                        <div id="statusSummary">Загружено 94 фермы (серые точки) + 7 статических точек</div>
+                        <div class="alert alert-info mt-2 p-2 small" id="statusAlert">
+                            ⏳ Все фермы загружены как серые точки. Загрузите файл Excel для расцветки по статусам.
+                            <br>✅ <strong>Подразделения уже созданы!</strong> Цветные зоны видны на карте.
+                        </div>
+                        <div class="debug-toggle" onclick="toggleDebugInfo()">
+                            🔍 Показать/скрыть отладочную информацию
+                        </div>
+                        <div id="debugInfo" class="debug-info d-none"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Правая колонка: Информация и фильтры -->
+            <div class="col-lg-4 col-md-5 mb-3">
+                <!-- Легенда -->
+                <div class="card">
+                    <div class="card-header bg-white">
+                        <h6 class="mb-0">📊 Легенда статусов</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="legend">
+                            <button class="collapse-btn" onclick="toggleLegend(this)">
+                                <i>▼</i>
+                            </button>
+                            <div class="legend-details">
+                                <div><span class="legend-color-box" style="background-color: #28a745;"></span><span class="status-1">1 группа: Чистая ферма</span></div>
+                                <div><span class="legend-color-box" style="background-color: #ffc107;"></span><span class="status-2">2 группа: Низкий риск</span></div>
+                                <div><span class="legend-color-box" style="background-color: #fd7e14;"></span><span class="status-3">3 группа: Высокий риск</span></div>
+                                <div><span class="legend-color-box" style="background-color: #dc3545;"></span><span class="status-4">4 группа: Внутренний очаг</span></div>
+                                <div><span class="legend-color-box" style="background-color: #8b0000;"></span><span class="status-5">5 группа: ГОС очаг</span></div>
+                                <div><span class="legend-color-box" style="background-color: #007bff;"></span>Статические точки (бойни, заводы, мойки)</div>
+                                <div><span class="legend-color-box" style="background-color: #808080;"></span>Неопределенный статус</div>
+                                <hr class="my-2">
+                                <small><strong>Кликните на маркер</strong> для детальной информации</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Поиск фермы -->
+                <div class="card search-section">
+                    <div class="card-header bg-white">
+                        <h6 class="mb-0">🔍 Поиск фермы</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="search-container">
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="farmSearch" 
+                                       placeholder="Введите название фермы..." 
+                                       autocomplete="off">
+                                <button class="btn btn-primary" type="button" onclick="findFarmByName()">
+                                    Найти
+                                </button>
+                                <button class="btn btn-outline-secondary" type="button" onclick="clearSearch()">
+                                    Очистить
+                                </button>
+                            </div>
+                            <div id="searchResults" class="search-results"></div>
+                        </div>
+                        <div id="searchStatus" class="small text-muted mt-2"></div>
+                    </div>
+                </div>
+                
+                <!-- Быстрые фильтры -->
+                <div class="card">
+                    <div class="card-header bg-white">
+                        <h6 class="mb-0">🔍 Быстрые фильтры</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <span class="badge bg-success filter-badge" data-group="1" onclick="toggleFilter(1)">1 группа</span>
+                            <span class="badge bg-warning text-dark filter-badge" data-group="2" onclick="toggleFilter(2)">2 группа</span>
+                            <span class="badge bg-orange filter-badge" data-group="3" onclick="toggleFilter(3)">3 группа</span>
+                            <span class="badge bg-danger filter-badge" data-group="4" onclick="toggleFilter(4)">4 группа</span>
+                            <span class="badge bg-dark-red filter-badge" data-group="5" onclick="toggleFilter(5)">5 группа</span>
+                            <span class="badge bg-primary filter-badge" data-group="s" onclick="toggleFilter('s')">Статичные</span>
+                            <span class="badge bg-secondary filter-badge" data-group="0" onclick="toggleFilter(0)">Неопредел.</span>
+                        </div>
+                        <div class="btn-group w-100" role="group">
+                            <button class="btn btn-sm btn-outline-primary" onclick="showAllFilters()">Показать все</button>
+                            <button class="btn btn-sm btn-outline-success" onclick="showOnlyClean()">Только чистые</button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="showOnlyRisky()">Только рисковые</button>
+                            <button class="btn btn-sm btn-outline-info" onclick="resetToGray()">Сбросить к серым</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Справочная информация по правилам БМК -->
+                <div class="card">
+                    <div class="card-header bg-white">
+                        <h6 class="mb-0">📋 Правила биобезопасности БМК</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="accordion" id="rulesAccordion">
+                            <!-- Основные правила -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseBasic" aria-expanded="false">
+                                        📌 Основные правила посещения
+                                    </button>
+                                </h2>
+                                <div id="collapseBasic" class="accordion-collapse collapse" data-bs-parent="#rulesAccordion">
+                                    <div class="accordion-body">
+                                        <ul class="small mb-2">
+                                            <li>Планирование посещения ферм осуществляется <strong>от "чистых" к "грязным"</strong> фермам</li>
+                                            <li>Посещение <strong>не более 1 фермы в день</strong> (исключения - только по согласованию с руководством ОЖ)</li>
+                                            <li><strong>Запрещён заезд на ферму</strong> на личном транспорте специалистов (только транспорт фермы)</li>
+                                            <li>Все фермы обеспечены СИЗ (касперы, бахилы, маски, перчатки)</li>
+                                            <li>Обработка обуви (дез. коврики) и рук обязательна при входе/выходе</li>
+                                            <li>После посещения пастбищ обработка обуви операторов и копыт лошадей</li>
+                                            <li>Транспорт фермы после посещения пастбищ проходит мойку и дезинфекцию (120 мин экспозиция)</li>
+                                            <li><strong>ОСОБОЕ ПРАВИЛО:</strong> Животные могут ехать на бойню (БПСЖ) с любых ферм (включая группы 4 и 5)</li>
+                                            <li><strong>ОСОБОЕ ПРАВИЛО:</strong> Фидлоты работают как чистые фермы (1 группа) при перевозках</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Матрицы перемещения -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseMatrices" aria-expanded="false">
+                                        🚚 Матрицы перемещения
+                                    </button>
+                                </h2>
+                                <div id="collapseMatrices" class="accordion-collapse collapse" data-bs-parent="#rulesAccordion">
+                                    <div class="accordion-body">
+                                        <!-- Для ТС -->
+                                        <div class="mb-3">
+                                            <h7 class="fw-bold">Для транспорта (кроме перевозки животных):</h7>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm table-bordered movement-matrix">
+                                                    <thead>
+                                                        <tr>
+                                                            <th rowspan="2">Откуда →</th>
+                                                            <th colspan="5">Куда ↓</th>
+                                                        </tr>
+                                                        <tr>
+                                                            <th><span class="badge group-1">1</span></th>
+                                                            <th><span class="badge group-2">2</span></th>
+                                                            <th><span class="badge group-3">3</span></th>
+                                                            <th><span class="badge group-4">4</span></th>
+                                                            <th><span class="badge group-5">5</span></th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        <tr>
+                                                            <td><span class="badge group-1">1</span></td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-2">2</span></td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-3">3</span></td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-4">4</span></td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-a">A</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-5">5</span></td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-b">B</td>
+                                                            <td class="movement-a">A</td>
+                                                            <td class="movement-a">A</td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            <div class="mt-2">
+                                                <div class="matrix-legend-item">
+                                                    <div class="matrix-legend-color" style="background-color: #d1ecf1;"></div>
+                                                    <span>A - Перемещение разрешено (мойка при выезде/въезде)</span>
+                                                </div>
+                                                <div class="matrix-legend-item">
+                                                    <div class="matrix-legend-color" style="background-color: #f8d7da;"></div>
+                                                    <span>B - Перемещение запрещено</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <!-- Для животных -->
+                                        <div class="mb-3">
+                                            <h7 class="fw-bold">Для перевозки животных (скотовозы):</h7>
+                                            <p class="small text-muted mb-2">⚠️ <strong>ОСОБЫЕ ПРАВИЛА:</strong></p>
+                                            <ul class="small text-muted mb-2">
+                                                <li>Животные могут ехать на бойню (БПСЖ) с любых ферм</li>
+                                                <li>Фидлоты работают как чистые фермы (1 группа)</li>
+                                            </ul>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm table-bordered movement-matrix">
+                                                    <thead>
+                                                        <tr>
+                                                            <th rowspan="2">Откуда →</th>
+                                                            <th colspan="5">Куда ↓</th>
+                                                        </tr>
+                                                        <tr>
+                                                            <th><span class="badge group-1">1</span></th>
+                                                            <th><span class="badge group-2">2</span></th>
+                                                            <th><span class="badge group-3">3</span></th>
+                                                            <th><span class="badge group-4">4</span></th>
+                                                            <th><span class="badge group-5">5</span></th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        <tr>
+                                                            <td><span class="badge group-1">1</span></td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-d">D</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-2">2</span></td>
+                                                            <td class="movement-c-star">C*</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-d">D</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-3">3</span></td>
+                                                            <td class="movement-c-star">C*</td>
+                                                            <td class="movement-c-star">C*</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-d">D</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-4">4</span></td>
+                                                            <td class="movement-d">D</td>
+                                                            <td class="movement-d">D</td>
+                                                            <td class="movement-d">D</td>
+                                                            <td class="movement-c">C</td>
+                                                            <td class="movement-d">D</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="badge group-5">5</span></td>
+                                                            <td class="movement-d">D</td>
+                                                            <td class="movement-d">D</td>
+                                                            <td class="movement-d">D</td>
+                                                            <td class="movement-d">D</td>
+                                                            <td class="movement-d">D</td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            <div class="mt-2">
+                                                <div class="matrix-legend-item">
+                                                    <div class="matrix-legend-color" style="background-color: #d4edda;"></div>
+                                                    <span>C - Перемещение разрешено</span>
+                                                </div>
+                                                <div class="matrix-legend-item">
+                                                    <div class="matrix-legend-color" style="background-color: #fff3cd;"></div>
+                                                    <span>C* - С согласования ОЖ</span>
+                                                </div>
+                                                <div class="matrix-legend-item">
+                                                    <div class="matrix-legend-color" style="background-color: #f8d7da;"></div>
+                                                    <span>D - Перемещение запрещено</span>
+                                                </div>
+                                            </div>
+                                            <div class="alert alert-warning small mt-2 p-2">
+                                                <strong>❗ Особые правила:</strong><br>
+                                                1. <strong>Животные могут ехать на бойню (БПСЖ) с любых ферм</strong>, включая группы 4 и 5.<br>
+                                                2. <strong>Фидлоты работают как чистые фермы (1 группа)</strong> при перевозках животных.<br>
+                                                3. После посещения ферм 4-5 групп или бойни транспорт должен пройти полную мойку и дезинфекцию на специальной мойке.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Правила мойки -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseWashing" aria-expanded="false">
+                                        🧼 Правила мойки транспорта
+                                    </button>
+                                </h2>
+                                <div id="collapseWashing" class="accordion-collapse collapse" data-bs-parent="#rulesAccordion">
+                                    <div class="accordion-body">
+                                        <div class="table-responsive">
+                                            <table class="table table-sm washing-rules-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Транспорт</th>
+                                                        <th>Частота мойки</th>
+                                                        <th>Особые требования</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        <td><strong>Кормовоз</strong></td>
+                                                        <td>После суток работы</td>
+                                                        <td>Внутренняя мойка емкостей 1 раз в неделю. Обработка колес при каждом посещении</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Скотовоз</strong></td>
+                                                        <td>После каждого рабочего дня</td>
+                                                        <td>Обработка колесной базы при въезде/выезде с каждой фермы. После бойни - обязательная мойка</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Ассенизатор</strong></td>
+                                                        <td>После каждого рабочего дня</td>
+                                                        <td>Мойка на мойках БМК или сторонняя</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Труповозка</strong></td>
+                                                        <td>После каждого рейса</td>
+                                                        <td>Только на ВСУЗ. Запрещен въезд на чистые фермы после работы с падежом</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Топливозаправщик</strong></td>
+                                                        <td>В конце рабочего дня</td>
+                                                        <td>Обработка колес при перемещении между разными объектами</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Сторонний транспорт</strong></td>
+                                                        <td>Перед заездом на ферму</td>
+                                                        <td>Обязательное наличие актов о дезинфекции</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div class="rule-note">
+                                            <strong>Примечание:</strong> Все виды транспорта после посещения ферм 4-5 групп или бойни должны проходить полную мойку и дезинфекцию перед посещением чистых ферм.
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Правила для посетителей -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseVisitors" aria-expanded="false">
+                                        👥 Правила для посетителей
+                                    </button>
+                                </h2>
+                                <div id="collapseVisitors" class="accordion-collapse collapse" data-bs-parent="#rulesAccordion">
+                                    <div class="accordion-body">
+                                        <div class="table-responsive">
+                                            <table class="table table-sm visitor-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Группа</th>
+                                                        <th>Статус</th>
+                                                        <th>Правила посещения</th>
+                                                        <th>Кто может посещать</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        <td><span class="badge group-4">4</span> <span class="badge group-5">5</span></td>
+                                                        <td>Эпизоотические очаги</td>
+                                                        <td>
+                                                            <strong>Категория А:</strong><br>
+                                                            • Посещение по списку<br>
+                                                            • Не более 1 фермы в день<br>
+                                                            • Строго в СИЗ<br>
+                                                            • Запрещено посещение ферм 1-3 групп на следующий день<br>
+                                                            • Запрещен заезд на личном транспорте
+                                                        </td>
+                                                        <td>
+                                                            • Руководство<br>
+                                                            • Ветеринары<br>
+                                                            • Управляющие<br>
+                                                            • СБ<br>
+                                                            • Специалисты по согласованию
+                                                        </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><span class="badge group-1">1</span> <span class="badge group-2">2</span> <span class="badge group-3">3</span></td>
+                                                        <td>Чистые и рисковые фермы</td>
+                                                        <td>
+                                                            <strong>Категория Б:</strong><br>
+                                                            • Посещение по списку<br>
+                                                            • Не более 1 фермы в день<br>
+                                                            • Обязательно в СИЗ<br>
+                                                            • Запрещен заезд на личном транспорте
+                                                        </td>
+                                                        <td>
+                                                            • Руководство<br>
+                                                            • Ветеринары<br>
+                                                            • Зоотехники<br>
+                                                            • Инженеры<br>
+                                                            • Агрономы<br>
+                                                            • Специалисты отделов
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Инструкция -->
+                            <div class="accordion-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseInstructions" aria-expanded="false">
+                                        📋 Инструкция по использованию
+                                    </button>
+                                </h2>
+                                <div id="collapseInstructions" class="accordion-collapse collapse" data-bs-parent="#rulesAccordion">
+                                    <div class="accordion-body">
+                                        <ol class="small mb-0">
+                                            <li><strong>Начальное состояние:</strong> Все фермы загружены как серые точки</li>
+                                            <li><strong>Подразделения:</strong> Цветные зоны подразделений созданы сразу при загрузке</li>
+                                            <li><strong>Загрузите Excel файл:</strong> Нажмите "Загрузить Excel" для обновления статусов ферм</li>
+                                            <li><strong>Фермы перекрасятся:</strong> По статусам из файла (1-5 группы)</li>
+                                            <li><strong>Управляйте отображением:</strong> Через панель управления в левом нижнем углу карты</li>
+                                            <li><strong>Используйте фильтры:</strong> Для отображения только нужных групп ферм</li>
+                                            <li><strong>Построение маршрутов:</strong> Добавляйте точки и нажимайте "Построить маршрут"</li>
+                                            <li><strong>Особые правила:</strong> 
+                                                <ul>
+                                                    <li>Животные могут ехать на бойню (БПСЖ) с любых ферм</li>
+                                                    <li>Фидлоты работают как чистые фермы (1 группа) при перевозках</li>
+                                                </ul>
+                                            </li>
+                                            <li><strong>Управление подразделениями:</strong> Используйте переключатели в панели "🗺️ Подразделения" для показа/скрытия зон и отдельных подразделений</li>
+                                            <li><strong>Скрытие легенды:</strong> Нажмите на кнопку "▼" в панели подразделений, чтобы скрыть/показать легенду</li>
+                                            <li><strong>Детальная информация о маршрутах:</strong> При построении маршрута выводится полная информация о расстоянии, времени и сегментах</li>
+                                        </ol>
+                                        <hr class="my-2">
+                                        <p class="small text-muted mb-0">
+                                            <strong>Всего объектов:</strong> 94 фермы + 7 статических точек<br>
+                                            <strong>Подразделения:</strong> Фермы группируются географически по подразделениям<br>
+                                            <strong>Безопасность:</strong> Система проверяет маршруты на соответствие правилам БМК<br>
+                                            <strong>Особые правила:</strong> Фидлоты = чистая ферма (1 группа) при перевозках
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Таблица ферм -->
+        <div class="row mt-3">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0">📋 Список объектов (101 объект)</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="farm-table">
+                            <table class="table table-sm table-hover mb-0" id="farmTable">
+                                <thead>
+                                    <tr>
+                                        <th>Название</th>
+                                        <th>Тип</th>
+                                        <th>Подразделение</th>
+                                        <th>Статус</th>
+                                        <th>Группа</th>
+                                        <th>Координаты</th>
+                                        <th>Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="farmTableBody">
+                                    <!-- Данные будут добавлены динамически -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS для аккордеона и модального окна -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // === КОНФИГУРАЦИЯ ===
+        const statusConfig = {
+            0: { color: '#808080', name: 'Неопределенный статус', icon: '⚫' },
+            1: { color: '#28a745', name: 'Чистая ферма', icon: '🟢' },
+            2: { color: '#ffc107', name: 'Фермы с низким уровнем риска', icon: '🟡' },
+            3: { color: '#fd7e14', name: 'Фермы с высоким уровнем риска', icon: '🟠' },
+            4: { color: '#dc3545', name: 'Вн. эпиз-очаги', icon: '🔴' },
+            5: { color: '#8b0000', name: 'ГОС эпиз очаг', icon: '🟤' },
+            's': { color: '#007bff', name: 'Статичная точка', icon: '🔵' }
+        };
+
+        // === ЯРКИЕ ЦВЕТА ДЛЯ ПОДРАЗДЕЛЕНИЙ ===
+        const subdivisionColors = [
+            '#FF6B6B', '#4ECDC4', '#FFD166', '#06D6A0', '#118AB2',
+            '#EF476F', '#073B4C', '#7209B7', '#F15BB5', '#00BBF9',
+            '#00F5D4', '#FF9E00', '#9B5DE5', '#F72585', '#3A86FF',
+            '#FB5607', '#8338EC', '#FF006E', '#3A86FF', '#FFBE0B'
+        ];
+
+        // === СТАТИЧНЫЕ ТОЧКИ (включая точку "Мойка") ===
+        const staticPoints = [
+            {
+                name: "БПСЖ",
+                description: "Бойня КРС (животные с любых ферм)",
+                type: "Бойня",
+                lat: 53.0390647350001,
+                lon: 33.924643706,
+                code: "",
+                group: 's',
+                specialRule: "⚠️ ОСОБОЕ ПРАВИЛО: Животные могут ехать на бойню с любых ферм"
+            },
+            {
+                name: "Фидлот Орел",
+                description: "Откормочная площадка КРС (работает как чистая ферма - 1 группа)",
+                type: "Откорм",
+                lat: 52.866394776,
+                lon: 35.064594589,
+                code: "",
+                group: 's',
+                specialRule: "⚠️ ОСОБОЕ ПРАВИЛО: Фидлот работает как чистая ферма (1 группа) при перевозках"
+            },
+            {
+                name: 'ККЗ "Пильшино"',
+                description: "Комбикормовый завод",
+                type: "Завод",
+                lat: 53.070724478,
+                lon: 33.9704302170001,
+                code: "",
+                group: 's'
+            },
+            {
+                name: "Фидлот Брянск",
+                description: "Откормочная площадка КРС (работает как чистая ферма - 1 группа)",
+                type: "Откорм",
+                lat: 53.0588564450001,
+                lon: 33.9410012110001,
+                code: "",
+                group: 's',
+                specialRule: "⚠️ ОСОБОЕ ПРАВИЛО: Фидлот работает как чистая ферма (1 группа) при перевозках"
+            },
+            {
+                name: "Ветсанутильзавод Брянск",
+                description: "Ветсанутильзавод Брянск",
+                type: "Утильзавод",
+                lat: 52.9208429700001,
+                lon: 33.9038472070001,
+                code: "",
+                group: 's'
+            },
+            {
+                name: "Фидлот Севск",
+                description: "Откормочная площадка КРС (работает как чистая ферма - 1 группа)",
+                type: "Откорм",
+                lat: 52.1383460000001,
+                lon: 34.5742230000001,
+                code: "",
+                group: 's',
+                specialRule: "⚠️ ОСОБОЕ ПРАВИЛО: Фидлот работает как чистая ферма (1 группа) при перевозках"
+            },
+            {
+                name: "Мойка",
+                description: "Пункт мойки и дезинфекции транспорта",
+                type: "Мойка",
+                lat: 53.033567,
+                lon: 33.925555,
+                code: "",
+                group: 's'
+            }
+        ];
+
+        // === БАЗА ДАННЫХ ФЕРМ С КООРДИНАТАМИ И ПОДРАЗДЕЛЕНИЯМИ ===
+        const farmCoordinates = {
+            "Кретово": { lat: 52.7624769380001, lon: 34.777481134, subdivision: "БРАСОВО" },
+            "Молодовое": { lat: 52.861117719, lon: 35.3470114100001, subdivision: "БРАСОВО" },
+            "Осотское": { lat: 52.6182720410001, lon: 34.6745767140001, subdivision: "БРАСОВО" },
+            "Работьково": { lat: 52.66784312, lon: 35.144631067, subdivision: "БРАСОВО" },
+            "Юшково": { lat: 52.936459681, lon: 35.105159094, subdivision: "БРАСОВО" },
+            "Куприно": { lat: 52.957760013, lon: 34.8053880260001, subdivision: "БРАСОВО" },
+            "Наумово": { lat: 54.136930432, lon: 35.1150553300001, subdivision: "КАЛУГА 1" },
+            "Клюксы": { lat: 53.9658250620001, lon: 35.720551347, subdivision: "КАЛУГА 1" },
+            "Алексеевка": { lat: 53.463669769, lon: 34.8700832440001, subdivision: "КАЛУГА 1" },
+            "Утешево": { lat: 54.53263516, lon: 35.6984929720001, subdivision: "КАЛУГА 1" },
+            "Татаринцы": { lat: 54.0800593110001, lon: 35.446773395, subdivision: "КАЛУГА 1" },
+            "Азаровка": { lat: 52.3053673050001, lon: 32.892993791, subdivision: "КЛИМОВСКОЕ" },
+            "Воронок": { lat: 52.3625022910001, lon: 32.6123730480001, subdivision: "КЛИМОВСКОЕ" },
+            "Хоромное": { lat: 52.085191443, lon: 32.0140346470001, subdivision: "КЛИМОВСКОЕ" },
+            "Вельжичи": { lat: 53.1488197680001, lon: 32.9975245160001, subdivision: "МГЛИНСКОЕ" },
+            "Рубча_КРС": { lat: 53.2041862360001, lon: 33.481959735, subdivision: "ПОЧЕПСКОЕ" },
+            "Холмовая": { lat: 54.473813588, lon: 33.8163860670001, subdivision: "КАЛУГА 2" },
+            "Алешня": { lat: 53.6072431220001, lon: 33.445444794, subdivision: "РОГНЕДИНСК" },
+            "Леденево": { lat: 53.390907365, lon: 33.631076153, subdivision: "РОГНЕДИНСК" },
+            "Селиловичи": { lat: 53.8498248400001, lon: 33.6519144820001, subdivision: "РОГНЕДИНСК" },
+            "Ходиловичи": { lat: 53.6304394380001, lon: 33.8482881090001, subdivision: "РОГНЕДИНСК" },
+            "Лобановка": { lat: 54.1979488170001, lon: 32.0229584460001, subdivision: "СМОЛЕНСКОЕ" },
+            "Березовка": { lat: 52.6955391290001, lon: 33.380117903, subdivision: "ТРУБЧЕВСК" },
+            "СИО Бычатник": { lat: 52.6698892750001, lon: 33.5766535010001, subdivision: "ТРУБЧЕВСК" },
+            "Полевые Новоселки": { lat: 52.184538284, lon: 34.1630252090001, subdivision: "ТРУБЧЕВСК" },
+            "Глыбочка": { lat: 52.4971363240001, lon: 33.4841905860001, subdivision: "ТРУБЧЕВСК" },
+            "Милечь": { lat: 52.8630810450001, lon: 33.791274426, subdivision: "ТРУБЧЕВСК" },
+            "Подлесные Новоселки": { lat: 52.0984334670001, lon: 34.2176365290001, subdivision: "ТРУБЧЕВСК" },
+            "Белолипки": { lat: 54.1714533960001, lon: 37.937610604, subdivision: "ТУЛА 1" },
+            "Нестерово": { lat: 53.9926216960001, lon: 36.745114851, subdivision: "ТУЛА 1" },
+            "Воскресенское": { lat: 54.1177298010001, lon: 37.1889583660001, subdivision: "ТУЛА 1" },
+            "Ветлевка": { lat: 53.0529674160001, lon: 32.989022091, subdivision: "МГЛИНСКОЕ" },
+            "Пришня": { lat: 53.9244883110001, lon: 37.3170794060001, subdivision: "ТУЛА 1" },
+            "Араны": { lat: 53.597342574, lon: 36.488601197, subdivision: "ТУЛА 2" },
+            "Будоговищи": { lat: 53.5826808410001, lon: 36.3029318440001, subdivision: "ТУЛА 2" },
+            "Синегубово": { lat: 53.538359041, lon: 36.7715839050001, subdivision: "ТУЛА 2" },
+            "Жуково": { lat: 53.8468892970001, lon: 36.152581758, subdivision: "ТУЛА 2" },
+            "Большая Ловча": { lat: 53.0839313800001, lon: 32.3993291250001, subdivision: "МГЛИНСКОЕ" },
+            "Высокоселище": { lat: 53.1106968570001, lon: 32.54135718, subdivision: "МГЛИНСКОЕ" },
+            "Арсеньево": { lat: 53.7160483480001, lon: 36.7564599190001, subdivision: "ТУЛА 2" },
+            "Акуличи": { lat: 53.1868854840001, lon: 33.236415998, subdivision: "ПОЧЕПСКОЕ" },
+            "Фатнево": { lat: 53.4866977550001, lon: 36.221528314, subdivision: "ТУЛА 2" },
+            "Шишкино": { lat: 53.693668245, lon: 36.1299520970001, subdivision: "ТУЛА 2" },
+            "Мариничи": { lat: 53.0649793100001, lon: 35.242714403, subdivision: "БРАСОВО" },
+            "Клевенево": { lat: 54.1830372730001, lon: 35.107908926, subdivision: "КАЛУГА 1" },
+            "Полом": { lat: 53.684689145, lon: 34.7509684980001, subdivision: "КАЛУГА 1" },
+            "Староселье": { lat: 52.8376153080001, lon: 33.1000961550001, subdivision: "ПОЧЕПСКОЕ" },
+            "Рассудово": { lat: 54.425510273, lon: 35.8963345070001, subdivision: "КАЛУГА 1" },
+            "Романково": { lat: 53.999065972, lon: 35.351523267, subdivision: "КАЛУГА 1" },
+            "Мареевка": { lat: 53.5110049240001, lon: 33.535799428, subdivision: "РОГНЕДИНСК" },
+            "Низовское": { lat: 54.5210729720001, lon: 35.0079281650001, subdivision: "КАЛУГА 2" },
+            "Стайки": { lat: 54.296235767, lon: 34.20483276, subdivision: "КАЛУГА 2" },
+            "Бережки": { lat: 54.110527962, lon: 34.4758737450001, subdivision: "КАЛУГА 2" },
+            "Фроловка": { lat: 54.0497321560001, lon: 33.5221674800001, subdivision: "КАЛУГА 2" },
+            "Любышь": { lat: 53.573023253, lon: 34.419234616, subdivision: "КАЛУГА 2" },
+            "Куршановичи": { lat: 52.190596488, lon: 32.1029990320001, subdivision: "КЛИМОВСКОЕ" },
+            "Любечане": { lat: 52.3776982950001, lon: 32.2560235780001, subdivision: "КЛИМОВСКОЕ" },
+            "Красновичи": { lat: 52.907247397, lon: 32.5773069300001, subdivision: "МГЛИНСКОЕ" },
+            "Красные Косары": { lat: 53.108258909, lon: 32.811681334, subdivision: "МГЛИНСКОЕ" },
+            "Старая Романовка": { lat: 52.9442592460001, lon: 32.9683316650001, subdivision: "МГЛИНСКОЕ" },
+            "Ляличи": { lat: 53.0237576710001, lon: 32.5189388260001, subdivision: "МГЛИНСКОЕ" },
+            "Коржовка": { lat: 52.7590480110001, lon: 32.3716729170001, subdivision: "МГЛИНСКОЕ" },
+            "Житня": { lat: 52.932931339, lon: 33.3872441190001, subdivision: "ПОЧЕПСКОЕ" },
+            "Норино": { lat: 53.101995501, lon: 33.353336759, subdivision: "ПОЧЕПСКОЕ" },
+            "Первомайское": { lat: 52.9000995430001, lon: 33.566196597, subdivision: "ПОЧЕПСКОЕ" },
+            "Савостьяны": { lat: 52.686712109, lon: 33.170095862, subdivision: "ПОЧЕПСКОЕ" },
+            "Супрягино": { lat: 53.0516327190001, lon: 33.2374671320001, subdivision: "ПОЧЕПСКОЕ" },
+            "Щекотово": { lat: 52.8139244540001, lon: 33.198591849, subdivision: "ПОЧЕПСКОЕ" },
+            "Пригорье": { lat: 53.839259789, lon: 33.209376644, subdivision: "РОГНЕДИНСК" },
+            "Тюнино": { lat: 53.877005555, lon: 33.450364182, subdivision: "РОГНЕДИНСК" },
+            "Андреевка": { lat: 53.756943225, lon: 33.0257549770001, subdivision: "РОГНЕДИНСК" },
+            "Радичи": { lat: 53.774967287, lon: 33.330291398, subdivision: "РОГНЕДИНСК" },
+            "Комягино": { lat: 52.6729600560001, lon: 33.8703914710001, subdivision: "ТРУБЧЕВСК" },
+            "Ратовское": { lat: 53.8745792400001, lon: 33.528893641, subdivision: "РОГНЕДИНСК" },
+            "Любавичи": { lat: 54.1925700790001, lon: 31.7168474740001, subdivision: "СМОЛЕНСКОЕ" },
+            "Думаничи": { lat: 54.186676708, lon: 32.536958634, subdivision: "СМОЛЕНСКОЕ" },
+            "Зарево": { lat: 54.164831158, lon: 32.2008203130001, subdivision: "СМОЛЕНСКОЕ" },
+            "Новая Рудня": { lat: 54.2334348160001, lon: 32.3566827510001, subdivision: "СМОЛЕНСКОЕ" },
+            "Меркулово": { lat: 53.880006785, lon: 32.8533396560001, subdivision: "СМОЛЕНСКОЕ" },
+            "Плюсково": { lat: 52.753672361, lon: 33.85207124, subdivision: "ТРУБЧЕВСК" },
+            "Рухань": { lat: 53.4917867620001, lon: 32.8304737, subdivision: "СМОЛЕНСКОЕ" },
+            "Бугаевка": { lat: 52.569566433, lon: 33.370202127, subdivision: "ТРУБЧЕВСК" },
+            "Валуец": { lat: 52.763512614, lon: 33.3815361310001, subdivision: "ТРУБЧЕВСК" },
+            "Красный Яр": { lat: 54.1663828600001, lon: 37.9121891130001, subdivision: "ТУЛА 1" },
+            "Ленино": { lat: 53.9883238130001, lon: 36.561832243, subdivision: "ТУЛА 1" },
+            "Лужница": { lat: 53.94540363, lon: 34.06598975, subdivision: "КАЛУГА 2" },
+            "Фоевичи": { lat: 52.248667938, lon: 31.9931343160001, subdivision: "КЛИМОВСКОЕ" },
+            "Крапивна": { lat: 52.2802491080001, lon: 32.138047156, subdivision: "КЛИМОВСКОЕ" },
+            "Малфа": { lat: 53.106078204, lon: 33.7435508090001, subdivision: "ПОЧЕПСКОЕ" },
+            "Ворошилово": { lat: 54.265040221, lon: 32.707725447, subdivision: "СМОЛЕНСКОЕ" },
+            "Иозефовка": { lat: 54.0860925950001, lon: 32.1152996800001, subdivision: "СМОЛЕНСКОЕ" },
+            "Ужа": { lat: 52.6247598680001, lon: 33.567628531, subdivision: "ТРУБЧЕВСК" },
+            "Котляково": { lat: 52.7068312280001, lon: 33.791337866, subdivision: "ТРУБЧЕВСК" },
+            "Голубча": { lat: 52.753587128, lon: 33.9447297250001, subdivision: "ТРУБЧЕВСК" }
+        };
+
+        // === МАТРИЦА БЕЗОПАСНОСТИ ДЛЯ ТРАНСПОРТА ===
+        const safetyMatrix = {
+            animal: {
+                1: {1: 'C', 2: 'C', 3: 'C', 4: 'C', 5: 'D', 's': 'C'},
+                2: {1: 'C*', 2: 'C', 3: 'C', 4: 'C', 5: 'D', 's': 'C'},
+                3: {1: 'C*', 2: 'C*', 3: 'C', 4: 'C', 5: 'D', 's': 'C'},
+                4: {1: 'D', 2: 'D', 3: 'D', 4: 'C', 5: 'D', 's': 'C'}, // На бойню можно, на фидлоты нельзя!
+                5: {1: 'D', 2: 'D', 3: 'D', 4: 'D', 5: 'D', 's': 'C'}, // На бойню можно, на фидлоты нельзя!
+                's': {1: 'C*', 2: 'C*', 3: 'C*', 4: 'C', 5: 'C', 's': 'C'}
+            },
+            other: {
+                1: {1: 'A', 2: 'A', 3: 'A', 4: 'B', 5: 'B', 's': 'A'},
+                2: {1: 'B', 2: 'A', 3: 'A', 4: 'B', 5: 'B', 's': 'A'},
+                3: {1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'B', 's': 'A'},
+                4: {1: 'B', 2: 'B', 3: 'B', 4: 'A', 5: 'A', 's': 'B'},
+                5: {1: 'B', 2: 'B', 3: 'B', 4: 'A', 5: 'A', 's': 'B'},
+                's': {1: 'A', 2: 'A', 3: 'A', 4: 'B', 5: 'B', 's': 'A'}
+            }
+        };
+
+        // === ОПРЕДЕЛЕНИЕ ТИПА СТАТИЧЕСКОЙ ТОЧКИ ===
+        function getStaticPointType(pointName) {
+            if (pointName === "БПСЖ") return "slaughterhouse";
+            if (pointName.includes("Фидлот")) return "fidlot";
+            if (pointName.includes("ККЗ")) return "factory";
+            if (pointName.includes("Ветсанутильзавод")) return "utilization";
+            if (pointName === "Мойка") return "wash";
+            return "other";
+        }
+
+        // === ПОЛУЧЕНИЕ ПРАВИЛА ДЛЯ ТОЧКИ ===
+        function getSafetyRule(vehicleType, fromGroup, toGroup, fromPoint, toPoint) {
+            // Если это перевозка животных
+            if (vehicleType === 'animal') {
+                // ОСОБОЕ ПРАВИЛО 1: Животные могут ехать на бойню с любых ферм
+                if (toPoint && toPoint.name === "БПСЖ") {
+                    return 'C'; // Разрешено
+                }
+                
+                // ОСОБОЕ ПРАВИЛО 2: Фидлоты работают как чистые фермы (1 группа)
+                if (toPoint && getStaticPointType(toPoint.name) === 'fidlot') {
+                    // Для фидлотов применяем правила как для группы 1
+                    if (fromGroup === 1) return 'C';
+                    if (fromGroup === 2) return 'C*';
+                    if (fromGroup === 3) return 'C*';
+                    if (fromGroup === 4 || fromGroup === 5) return 'D'; // С ферм 4-5 групп на фидлоты нельзя!
+                    if (fromGroup === 's') {
+                        // С бойни на фидлот
+                        if (fromPoint && fromPoint.name === "БПСЖ") return 'C*';
+                        // С других фидлотов на фидлот
+                        if (fromPoint && getStaticPointType(fromPoint.name) === 'fidlot') return 'C';
+                    }
+                }
+                
+                // ОСОБОЕ ПРАВИЛО 3: С бойни на чистые фермы
+                if (fromPoint && fromPoint.name === "БПСЖ" && toGroup === 1) {
+                    return 'C*'; // С согласования
+                }
+            }
+            
+            // Для остальных случаев используем стандартную матрицу
+            const rules = vehicleType === 'animal' ? safetyMatrix.animal : safetyMatrix.other;
+            
+            if (rules[fromGroup] && rules[fromGroup][toGroup]) {
+                return rules[fromGroup][toGroup];
+            }
+            
+            return 'D'; // По умолчанию запрещено
+        }
+
+        // === РАСЧЕТ РАССТОЯНИЯ ДО БОЙНИ ===
+        function getDistanceToSlaughterhouse(lat, lon) {
+            const slaughterhouse = staticPoints.find(p => p.name === "БПСЖ");
+            if (!slaughterhouse) return "нет данных";
+            
+            const R = 6371;
+            const φ1 = lat * Math.PI / 180;
+            const φ2 = slaughterhouse.lat * Math.PI / 180;
+            const Δφ = (slaughterhouse.lat - lat) * Math.PI / 180;
+            const Δλ = (slaughterhouse.lon - lon) * Math.PI / 180;
+            
+            const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                    Math.cos(φ1) * Math.cos(φ2) *
+                    Math.sin(Δλ/2) * Math.sin(Δλ/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return Math.round(R * c);
+        }
+
+        // === ТРЕБОВАНИЯ К ТРАНСПОРТУ ===
+        const transportRequirements = {
+            animal: {
+                name: "Скотовоз",
+                requirements: [
+                    "✅ Мойка и дезинфекция после каждого рабочего дня",
+                    "✅ Обработка колесной базы при въезде/выезде с каждой фермы",
+                    "✅ Согласование ОЖ при перемещении из групп 2-3 в группу 1",
+                    "✅ Разрешена перевозка животных на бойню (БПСЖ) с любых ферм (включая группы 4 и 5)",
+                    "❌ Запрещена перевозка животных на фидлоты с ферм 4-5 групп",
+                    "⚠️ Фидлоты работают как чистые фермы (1 группа) при перевозках",
+                    "⚠️ После бойни обязательна полная мойка на специальной мойке",
+                    "❌ Запрещено посещение ферм 1-3 групп после ферм 4-5 групп без мойки"
+                ]
+            },
+            feed: {
+                name: "Кормовоз",
+                requirements: [
+                    "✅ Наружная мойка и дезинфекция после суток работы",
+                    "✅ Внутренняя мойка емкостей 1 раз в неделю",
+                    "✅ Обработка колесной базы при каждом посещении объекта",
+                    "⚠️ Ограничения по перемещению между группами",
+                    "✅ Разрешено посещение статичных точек"
+                ]
+            },
+            waste: {
+                name: "Ассенизатор",
+                requirements: [
+                    "✅ Мойка и дезинфекция после каждого рабочего дня",
+                    "✅ Обработка колесной базы при перемещении между объектами",
+                    "⚠️ Строгие ограничения на перемещение между группами ферм",
+                    "✅ Разрешено посещение статичных точек"
+                ]
+            },
+            dead: {
+                name: "Труповозка",
+                requirements: [
+                    "✅ Мойка и дезинфекция только на ВСУЗ",
+                    "✅ Обработка колесной базы при въезде/выезде с фермы",
+                    "❌ Запрещено посещение чистых ферм после работы с падежом",
+                    "⚠️ Ограниченный доступ к статичным точкам",
+                    "✅ Мойка обязательна после каждого рейса"
+                ]
+            },
+            fuel: {
+                name: "Топливозаправщик",
+                requirements: [
+                    "✅ Обработка колесной базы при перемещении между разными объектами",
+                    "✅ Мойка и дезинфекция в конце рабочего дня",
+                    "⚠️ Ограничения на перемещение между группами",
+                    "✅ Разрешено посещение статичных точек"
+                ]
+            },
+            other: {
+                name: "Прочий транспорт",
+                requirements: [
+                    "✅ Общие требования биобезопасности",
+                    "✅ Соблюдение матрицы перемещения ТС",
+                    "⚠️ Проверка соответствия маршрута правилам",
+                    "✅ Разрешено посещение статичных точек"
+                ]
+            }
+        };
+
+        // === ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ===
+        let map;
+        let markerLayer;
+        let haloLayer;
+        let allFarms = [];
+        let allPoints = [];
+        let activeFilters = [0, 1, 2, 3, 4, 5, 's'];
+        let farmMarkers = {};
+        let debugLog = [];
+        let highlightedMarker = null;
+        let routeWaypoints = [];
+        let subdivisions = {};
+        let subdivisionColorsMap = {};
+        let subdivisionHalos = {};
+        let subdivisionVisibility = {};
+        let showAllSubdivisions = true;
+        let routingControl = null;
+        let routeMarkers = [];
+        let pluginInstalled = true;
+
+        // === ИНИЦИАЛИЗАЦИЯ КАРТЫ ===
+        function initMap() {
+            const centerLat = 53.5;
+            const centerLon = 35.0;
+            
+            map = L.map('map').setView([centerLat, centerLon], 6);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 18
+            }).addTo(map);
+            
+            markerLayer = L.layerGroup().addTo(map);
+            haloLayer = L.layerGroup().addTo(map);
+            
+            addDebugInfo('Карта инициализирована');
+            addDebugInfo(`В базе координат: ${Object.keys(farmCoordinates).length} ферм`);
+            addDebugInfo(`Добавлено статических точек: ${staticPoints.length}`);
+            addDebugInfo('Плагин маршрутизации установлен');
+            
+            // Загружаем ВСЕ точки и СРАЗУ создаем ореолы подразделений
+            loadAllPointsAndCreateHalos();
+            setupSearch();
+            updateFarmSelect();
+            
+            // Добавляем легенду статусов на карте
+            addMapLegend();
+            
+            // Плагин уже установлен
+            document.getElementById('calculateRouteBtn').disabled = false;
+            document.getElementById('calculateRouteBtn').innerHTML = '🚗 Построить маршрут';
+            document.getElementById('installPluginBtn').style.display = 'none';
+            
+            // Ореолы подразделений ВКЛЮЧЕНЫ СРАЗУ
+            document.getElementById('toggleSubdivisions').checked = true;
+            document.getElementById('toggleAllSubdivisions').checked = true;
+        }
+
+        // === ЗАГРУЗКА ВСЕХ ТОЧЕК И СОЗДАНИЕ ОРЕОЛОВ ПОДРАЗДЕЛЕНИЙ ===
+        function loadAllPointsAndCreateHalos() {
+            allFarms = [];
+            allPoints = [];
+            farmMarkers = {};
+            subdivisions = {};
+            subdivisionVisibility = {};
+            subdivisionHalos = {};
+            
+            // 1. Загружаем статические точки
+            staticPoints.forEach((point, index) => {
+                const pointObj = {
+                    id: `s${index}`,
+                    name: point.name,
+                    code: point.code,
+                    description: point.description,
+                    type: point.type,
+                    status: point.description,
+                    group: 's',
+                    lat: point.lat,
+                    lon: point.lon,
+                    subdivision: 'Статичная точка',
+                    rawData: point,
+                    isStatic: true,
+                    specialRule: point.specialRule,
+                    pointType: getStaticPointType(point.name)
+                };
+                
+                allPoints.push(pointObj);
+                createMarker(pointObj, false);
+            });
+            
+            // 2. Загружаем фермы как серые точки с подразделениями ИЗ БАЗЫ ДАННЫХ
+            Object.keys(farmCoordinates).forEach((farmName, index) => {
+                const coords = farmCoordinates[farmName];
+                
+                const farmObj = {
+                    id: index,
+                    name: farmName,
+                    code: '',
+                    status: 'Статус не определен',
+                    group: 0,
+                    lat: coords.lat,
+                    lon: coords.lon,
+                    subdivision: coords.subdivision || '', // Используем подразделения из базы данных
+                    rawData: null,
+                    isStatic: false,
+                    pointType: 'farm'
+                };
+                
+                allFarms.push(farmObj);
+                allPoints.push(farmObj);
+                createMarker(farmObj, true);
+                
+                // Сразу группируем по подразделениям из базы данных
+                if (coords.subdivision) {
+                    if (!subdivisions[coords.subdivision]) {
+                        subdivisions[coords.subdivision] = [];
+                    }
+                    subdivisions[coords.subdivision].push(farmObj);
+                    
+                    // Устанавливаем подразделение как видимое по умолчанию
+                    subdivisionVisibility[coords.subdivision] = true;
+                }
+            });
+            
+            updateStatusSummary({0: allFarms.length, 's': staticPoints.length}, allPoints.length);
+            
+            addDebugInfo(`Загружено ${allPoints.length} точек (${allFarms.length} ферм + ${staticPoints.length} статичных)`);
+            addDebugInfo(`Создано подразделений: ${Object.keys(subdivisions).length}`);
+            
+            // СРАЗУ создаем ореолы подразделений
+            createInitialSubdivisionHalos();
+            
+            // Обновляем панель управления подразделениями
+            updateSubdivisionControls();
+            
+            // Обновляем таблицу ферм
+            updateFarmTable();
+            
+            // Приближаем карту ко всем точкам
+            if (allPoints.length > 0) {
+                const bounds = markerLayer.getBounds();
+                if (bounds && bounds.isValid()) {
+                    map.fitBounds(bounds, { padding: [50, 50] });
+                }
+            }
+            
+            // Ореолы подразделений ВКЛЮЧЕНЫ СРАЗУ
+            toggleSubdivisionVisibility(true);
+            
+            document.getElementById('statusAlert').innerHTML = 
+                `<div class="alert alert-success">✅ Все фермы загружены как серые точки. <br>
+                ✅ <strong>Ореолы подразделений созданы сразу!</strong> (${Object.keys(subdivisions).length} подразделений)<br>
+                ✅ Цветные зоны видны на карте<br>
+                📁 <strong>Загрузите файл Excel для обновления статусов ферм (1-5 группы)</strong></div>`;
+        }
+
+        // === СОЗДАНИЕ ОРЕОЛОВ ПОДРАЗДЕЛЕНИЙ ===
+        function createInitialSubdivisionHalos() {
+            // Назначаем цвета подразделениям
+            Object.keys(subdivisions).forEach((subdivisionName, index) => {
+                subdivisionColorsMap[subdivisionName] = subdivisionColors[index % subdivisionColors.length];
+            });
+            
+            addDebugInfo(`Создаю ореолы для ${Object.keys(subdivisions).length} подразделений`);
+            
+            // Создаем ореолы для каждого подразделения
+            Object.keys(subdivisions).forEach((subdivisionName, index) => {
+                createSubdivisionHalo(subdivisionName, index);
+            });
+            
+            updateSubdivisionStatus();
+            
+            addDebugInfo(`✅ Создано ореолов подразделений: ${Object.keys(subdivisionHalos).length}`);
+            Object.keys(subdivisions).forEach(subdivisionName => {
+                addDebugInfo(`  Подразделение "${subdivisionName}": ${subdivisions[subdivisionName].length} ферм`);
+            });
+        }
+
+        // === СОЗДАНИЕ ОРЕОЛА ДЛЯ ОДНОГО ПОДРАЗДЕЛЕНИЯ ===
+        function createSubdivisionHalo(subdivisionName, index) {
+            const farms = subdivisions[subdivisionName];
+            if (!farms || farms.length === 0) {
+                addDebugInfo(`Предупреждение: Подразделение "${subdivisionName}" не имеет ферм`);
+                return;
+            }
+            
+            const color = subdivisionColorsMap[subdivisionName] || subdivisionColors[index % subdivisionColors.length];
+            
+            const allBufferPoints = [];
+            
+            farms.forEach(farm => {
+                if (!farm || !farm.lat || !farm.lon) {
+                    addDebugInfo(`Предупреждение: Ферма в подразделении "${subdivisionName}" не имеет координат`);
+                    return;
+                }
+                
+                const baseRadius = 5;
+                const adjustedRadius = Math.max(2, baseRadius - (farms.length / 20));
+                
+                const bufferPoints = createBufferZone(farm.lat, farm.lon, adjustedRadius);
+                allBufferPoints.push(...bufferPoints);
+            });
+            
+            if (allBufferPoints.length >= 3) {
+                const hull = createConvexHull(allBufferPoints);
+                
+                if (hull && hull.length >= 3) {
+                    const halo = L.polygon(hull, {
+                        fillColor: color,
+                        color: darkenColor(color, 30),
+                        weight: 2,
+                        opacity: 0.8,
+                        fillOpacity: 0.4,
+                        className: 'subdivision-halo',
+                        subdivisionName: subdivisionName
+                    });
+                    
+                    subdivisionHalos[subdivisionName] = halo;
+                    
+                    halo.bindTooltip(`<strong>${subdivisionName}</strong><br>${farms.length} ферм`, {
+                        permanent: false,
+                        direction: 'center',
+                        className: 'subdivision-tooltip'
+                    });
+                    
+                    // Добавляем ореол на карту если подразделение видимо и включен показ зон
+                    if (subdivisionVisibility[subdivisionName] && document.getElementById('toggleSubdivisions').checked) {
+                        halo.addTo(haloLayer);
+                    }
+                    
+                    addDebugInfo(`  ✓ Ореол для "${subdivisionName}" создан`);
+                } else {
+                    addDebugInfo(`  ✗ Не удалось создать выпуклую оболочку для "${subdivisionName}"`);
+                }
+            } else {
+                addDebugInfo(`  ✗ Недостаточно точек для ореола "${subdivisionName}" (нужно минимум 3, есть ${allBufferPoints.length})`);
+            }
+        }
+
+        // === СОЗДАНИЕ БУФЕРНЫХ ЗОН ===
+        function createBufferZone(lat, lon, radiusKm) {
+            const R = 6371;
+            const latRad = lat * Math.PI / 180;
+            const lonRad = lon * Math.PI / 180;
+            
+            const points = [];
+            for (let i = 0; i <= 32; i++) {
+                const angle = (i * Math.PI) / 16;
+                
+                const lat2 = Math.asin(
+                    Math.sin(latRad) * Math.cos(radiusKm / R) +
+                    Math.cos(latRad) * Math.sin(radiusKm / R) * Math.cos(angle)
+                );
+                
+                const lon2 = lonRad + Math.atan2(
+                    Math.sin(angle) * Math.sin(radiusKm / R) * Math.cos(latRad),
+                    Math.cos(radiusKm / R) - Math.sin(latRad) * Math.sin(lat2)
+                );
+                
+                points.push([lat2 * 180 / Math.PI, lon2 * 180 / Math.PI]);
+            }
+            
+            return points;
+        }
+
+        // === СОЗДАНИЕ ВЫПУКЛОЙ ОБОЛОЧКИ ===
+        function createConvexHull(points) {
+            if (points.length < 3) return points;
+            
+            let leftmost = 0;
+            for (let i = 1; i < points.length; i++) {
+                if (points[i][1] < points[leftmost][1] || 
+                    (points[i][1] === points[leftmost][1] && points[i][0] < points[leftmost][0])) {
+                    leftmost = i;
+                }
+            }
+            
+            const hull = [];
+            let p = leftmost;
+            
+            do {
+                hull.push(points[p]);
+                
+                let q = (p + 1) % points.length;
+                for (let i = 0; i < points.length; i++) {
+                    if (orientation(points[p], points[i], points[q]) === 2) {
+                        q = i;
+                    }
+                }
+                
+                p = q;
+            } while (p !== leftmost);
+            
+            return hull;
+        }
+
+        function orientation(p, q, r) {
+            const val = (q[1] - p[1]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[1] - q[1]);
+            if (val === 0) return 0;
+            return (val > 0) ? 1 : 2;
+        }
+
+        // === ДОБАВЛЕНИЕ ЛЕГЕНДЫ СТАТУСОВ НА КАРТЕ ===
+        function addMapLegend() {
+            const legendDiv = document.createElement('div');
+            legendDiv.className = 'map-status-legend';
+            legendDiv.id = 'mapStatusLegend';
+            legendDiv.innerHTML = `
+                <h6 style="margin: 0 0 8px 0; font-size: 0.9em;">📊 Статусы</h6>
+                <div class="map-legend-item">
+                    <div class="map-legend-color" style="background-color: #28a745;"></div>
+                    <span>1 группа: Чистая ферма</span>
+                </div>
+                <div class="map-legend-item">
+                    <div class="map-legend-color" style="background-color: #ffc107;"></div>
+                    <span>2 группа: Низкий риск</span>
+                </div>
+                <div class="map-legend-item">
+                    <div class="map-legend-color" style="background-color: #fd7e14;"></div>
+                    <span>3 группа: Высокий риск</span>
+                </div>
+                <div class="map-legend-item">
+                    <div class="map-legend-color" style="background-color: #dc3545;"></div>
+                    <span>4 группа: Внутренний очаг</span>
+                </div>
+                <div class="map-legend-item">
+                    <div class="map-legend-color" style="background-color: #8b0000;"></div>
+                    <span>5 группа: ГОС очаг</span>
+                </div>
+                <div class="map-legend-item">
+                    <div class="map-legend-color" style="background-color: #007bff;"></div>
+                    <span>Статические точки</span>
+                </div>
+                <div class="map-legend-item">
+                    <div class="map-legend-color" style="background-color: #808080;"></div>
+                    <span>Неопределенный статус</span>
+                </div>
+            `;
+            
+            document.querySelector('#map').appendChild(legendDiv);
+        }
+
+        // === СКРЫТИЕ/ПОКАЗ ЛЕГЕНДЫ ПОДРАЗДЕЛЕНИЙ ===
+        function toggleSubdivisionLegend() {
+            const controls = document.getElementById('subdivisionControls');
+            const icon = document.getElementById('legendIcon');
+            
+            if (controls.classList.contains('legend-collapsed')) {
+                controls.classList.remove('legend-collapsed');
+                icon.textContent = '▼';
+                icon.title = 'Скрыть легенду';
+                controls.style.maxHeight = '400px';
+            } else {
+                controls.classList.add('legend-collapsed');
+                icon.textContent = '▶';
+                icon.title = 'Показать легенду';
+                controls.style.maxHeight = '60px';
+            }
+        }
+
+        // === УПРАВЛЕНИЕ ВИДИМОСТЬЮ ПОДРАЗДЕЛЕНИЙ ===
+        function toggleSubdivisionVisibility(show) {
+            if (!haloLayer) return;
+            
+            if (show) {
+                // Показываем все видимые подразделения
+                Object.keys(subdivisionHalos).forEach(subdivisionName => {
+                    const halo = subdivisionHalos[subdivisionName];
+                    if (halo && subdivisionVisibility[subdivisionName]) {
+                        if (!haloLayer.hasLayer(halo)) {
+                            halo.addTo(haloLayer);
+                        }
+                    }
+                });
+            } else {
+                // Скрываем все подразделения
+                haloLayer.clearLayers();
+            }
+            
+            updateSubdivisionStatus();
+        }
+
+        function toggleAllSubdivisions(show) {
+            showAllSubdivisions = show;
+            
+            // Обновляем видимость всех подразделений
+            Object.keys(subdivisions).forEach(subdivisionName => {
+                subdivisionVisibility[subdivisionName] = show;
+            });
+            
+            // Обновляем легенду
+            updateSubdivisionControls();
+            
+            // Обновляем отображение на карте
+            if (document.getElementById('toggleSubdivisions').checked) {
+                updateSubdivisionHalos();
+            }
+        }
+
+        function toggleSingleSubdivision(subdivisionName) {
+            subdivisionVisibility[subdivisionName] = !subdivisionVisibility[subdivisionName];
+            
+            // Обновляем отображение на карте
+            if (document.getElementById('toggleSubdivisions').checked) {
+                const halo = subdivisionHalos[subdivisionName];
+                if (halo) {
+                    if (subdivisionVisibility[subdivisionName]) {
+                        if (!haloLayer.hasLayer(halo)) {
+                            halo.addTo(haloLayer);
+                        }
+                    } else {
+                        if (haloLayer.hasLayer(halo)) {
+                            haloLayer.removeLayer(halo);
+                        }
+                    }
+                }
+            }
+            
+            // Обновляем легенду
+            updateSubdivisionControls();
+        }
+
+        // === ОБНОВЛЕНИЕ ПАНЕЛИ УПРАВЛЕНИЯ ПОДРАЗДЕЛЕНИЯМИ ===
+        function updateSubdivisionControls() {
+            const legendList = document.getElementById('subdivisionLegendList');
+            const noSubdivisionsMessage = document.getElementById('noSubdivisionsMessage');
+            const subdivisionStatus = document.getElementById('subdivisionStatus');
+            
+            if (Object.keys(subdivisions).length === 0) {
+                legendList.innerHTML = '';
+                noSubdivisionsMessage.style.display = 'block';
+                subdivisionStatus.innerHTML = 'Подразделения не загружены';
+                return;
+            }
+            
+            noSubdivisionsMessage.style.display = 'none';
+            
+            let html = '';
+            let visibleCount = 0;
+            let totalCount = 0;
+            
+            // Сортируем подразделения по количеству ферм
+            const sortedSubdivisions = Object.keys(subdivisions).sort((a, b) => {
+                return subdivisions[b].length - subdivisions[a].length;
+            });
+            
+            sortedSubdivisions.forEach((subdivisionName, index) => {
+                const farms = subdivisions[subdivisionName];
+                const color = subdivisionColorsMap[subdivisionName] || subdivisionColors[index % subdivisionColors.length];
+                const isVisible = subdivisionVisibility[subdivisionName] !== false;
+                
+                if (isVisible) visibleCount++;
+                totalCount++;
+                
+                html += `
+                    <div class="subdivision-legend-item ${!isVisible ? 'subdivision-item-hidden' : ''}" 
+                         onclick="toggleSingleSubdivision('${subdivisionName}')"
+                         title="${isVisible ? 'Скрыть' : 'Показать'} ${subdivisionName}">
+                        <div class="subdivision-legend-color" style="background-color: ${color};"></div>
+                        <div class="subdivision-legend-name">${subdivisionName}</div>
+                        <div class="subdivision-legend-count">${farms.length}</div>
+                    </div>
+                `;
+            });
+            
+            legendList.innerHTML = html;
+            
+            // Обновляем статус
+            updateSubdivisionStatus();
+            
+            // Обновляем переключатель "Показать все"
+            document.getElementById('toggleAllSubdivisions').checked = showAllSubdivisions;
+        }
+
+        // === ОБНОВЛЕНИЕ СТАТУСА ПОДРАЗДЕЛЕНИЙ ===
+        function updateSubdivisionStatus() {
+            const subdivisionStatus = document.getElementById('subdivisionStatus');
+            
+            if (Object.keys(subdivisions).length === 0) {
+                subdivisionStatus.innerHTML = 'Подразделения не загружены';
+                return;
+            }
+            
+            const isVisible = document.getElementById('toggleSubdivisions').checked;
+            let visibleCount = 0;
+            
+            Object.keys(subdivisionVisibility).forEach(subdivisionName => {
+                if (subdivisionVisibility[subdivisionName] !== false) {
+                    visibleCount++;
+                }
+            });
+            
+            if (isVisible) {
+                subdivisionStatus.innerHTML = `Зоны подразделений включены (${visibleCount} из ${Object.keys(subdivisions).length} показано)`;
+            } else {
+                subdivisionStatus.innerHTML = `Зоны подразделений отключены (${visibleCount} из ${Object.keys(subdivisions).length} готово к показу)`;
+            }
+        }
+
+        // === ОБНОВЛЕНИЕ ОРЕОЛОВ ПОДРАЗДЕЛЕНИЙ ===
+        function updateSubdivisionHalos() {
+            // Удаляем старые ореолы
+            haloLayer.clearLayers();
+            subdivisionHalos = {};
+            
+            // Создаем новые ореолы для всех подразделений
+            Object.keys(subdivisions).forEach((subdivisionName, index) => {
+                createSubdivisionHalo(subdivisionName, index);
+            });
+            
+            updateSubdivisionStatus();
+        }
+
+        // === ЗАТЕМНЕНИЕ ЦВЕТА ===
+        function darkenColor(color, percent) {
+            const num = parseInt(color.replace("#", ""), 16);
+            const amt = Math.round(2.55 * percent);
+            const R = (num >> 16) - amt;
+            const G = (num >> 8 & 0x00FF) - amt;
+            const B = (num & 0x0000FF) - amt;
+            
+            return "#" + (
+                0x1000000 +
+                (R < 255 ? (R < 1 ? 0 : R) : 255) * 0x10000 +
+                (G < 255 ? (G < 1 ? 0 : G) : 255) * 0x100 +
+                (B < 255 ? (B < 1 ? 0 : B) : 255)
+            ).toString(16).slice(1);
+        }
+
+        // === СОЗДАНИЕ МАРКЕРА ===
+        function createMarker(point, isGray = false) {
+            const group = isGray ? 0 : point.group;
+            const color = isGray ? '#808080' : statusConfig[group].color;
+            const textColor = group === 2 ? '#000' : 'white';
+            
+            let markerSymbol = group > 0 ? group : '?';
+            if (group === 's') {
+                if (point.pointType === 'slaughterhouse') markerSymbol = 'B';
+                else if (point.pointType === 'fidlot') markerSymbol = 'F';
+                else if (point.pointType === 'factory') markerSymbol = 'K';
+                else if (point.pointType === 'utilization') markerSymbol = 'U';
+                else if (point.pointType === 'wash') markerSymbol = 'W';
+                else markerSymbol = 'S';
+            }
+            
+            const marker = L.marker([point.lat, point.lon], {
+                title: `${point.name} - ${point.status}`,
+                group: group,
+                pointData: point
+            });
+            
+            const iconHtml = `
+                <div style="
+                    position: relative;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                ">
+                    <div class="marker-circle ${group === 's' ? 'static-marker' : ''}" style="
+                        background-color: ${color};
+                        color: ${textColor};
+                        width: ${group === 's' ? '28px' : '24px'};
+                        height: ${group === 's' ? '28px' : '24px'};
+                        border-radius: 50%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-weight: bold;
+                        border: 2px solid white;
+                        box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+                        z-index: 2;
+                        ${group === 's' ? 'font-size: 14px;' : ''}
+                    ">
+                        ${markerSymbol}
+                    </div>
+                    <div class="farm-label" style="
+                        margin-top: 5px;
+                        background: rgba(255, 255, 255, 0.9);
+                        padding: 2px 6px;
+                        border-radius: 4px;
+                        font-size: 10px;
+                        font-weight: bold;
+                        border: 1px solid #ccc;
+                        white-space: nowrap;
+                        max-width: 120px;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                    ">
+                        ${point.name}
+                    </div>
+                </div>
+            `;
+            
+            const icon = L.divIcon({
+                html: iconHtml,
+                className: 'custom-marker',
+                iconSize: [100, 40],
+                iconAnchor: [50, 20]
+            });
+            
+            marker.setIcon(icon);
+            
+            let popupContent = '';
+            if (point.isStatic) {
+                let specialRules = point.specialRule || '';
+                if (point.pointType === 'fidlot') {
+                    specialRules += '<br>⚠️ <strong>Работает как чистая ферма (1 группа) при перевозках животных</strong>';
+                }
+                if (point.pointType === 'slaughterhouse') {
+                    specialRules += '<br>⚠️ <strong>Животные могут ехать сюда с любых ферм</strong>';
+                }
+                
+                popupContent = `
+                    <div class="custom-popup">
+                        <h6 style="margin: 0 0 5px 0; color: #333;">${point.name}</h6>
+                        <p style="margin: 2px 0; font-size: 12px;">
+                            <strong>Тип:</strong> ${point.type}<br>
+                            <strong>Описание:</strong> ${point.description}<br>
+                            <strong>Код:</strong> ${point.code}<br>
+                            <strong>Статус:</strong> <span class="status-s">
+                                🔵 ${point.status}
+                            </span><br>
+                            <strong>Категория:</strong> Статичная точка
+                        </p>
+                        ${specialRules ? `<p style="margin: 5px 0; padding: 5px; background: #fff3cd; border-radius: 3px; font-size: 11px;">${specialRules}</p>` : ''}
+                        <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee;">
+                            <strong>📋 Особые правила:</strong>
+                            <ul style="margin: 5px 0 0 0; padding-left: 15px; font-size: 11px;">
+                                <li>✓ Мойка/обработка обязательна</li>
+                                <li>✓ Проверка документов</li>
+                                <li>✓ Соблюдение графика работы</li>
+                                ${point.pointType === 'utilization' ? '<li>⚠️ Особые требования биобезопасности</li>' : ''}
+                                ${point.pointType === 'fidlot' ? '<li>⚠️ Работает как чистая ферма (1 группа) при перевозках</li>' : ''}
+                                ${point.pointType === 'slaughterhouse' ? '<li>⚠️ Животные могут ехать с любых ферм</li>' : ''}
+                            </ul>
+                        </div>
+                        <div style="margin-top: 5px; font-size: 10px; color: #666;">
+                            Координаты: ${point.lat.toFixed(6)}, ${point.lon.toFixed(6)}
+                        </div>
+                        <div style="margin-top: 8px; text-align: center;">
+                            <button onclick="addPointToRoute('${point.name}')" 
+                                    style="background: #007bff; color: white; border: none; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; margin-right: 5px;">
+                                ➕ В маршрут
+                            </button>
+                            <button onclick="zoomToFarm('${point.name}')" 
+                                    style="background: #6c757d; color: white; border: none; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer;">
+                                🔍 Найти
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const distanceToSlaughterhouse = getDistanceToSlaughterhouse(point.lat, point.lon);
+                
+                popupContent = `
+                    <div class="custom-popup">
+                        <h6 style="margin: 0 0 5px 0; color: #333;">${point.name}</h6>
+                        <p style="margin: 2px 0; font-size: 12px;">
+                            <strong>Код:</strong> ${point.code || 'не указан'}<br>
+                            <strong>Подразделение:</strong> ${point.subdivision || 'не указано'}<br>
+                            <strong>Статус:</strong> <span class="status-${group}">
+                                ${statusConfig[group].icon} ${point.status}
+                            </span><br>
+                            <strong>Группа биобезопасности:</strong> ${group > 0 ? group : 'Не определена'}<br>
+                            <strong>Расстояние до бойни:</strong> ${distanceToSlaughterhouse} км
+                        </p>
+                        <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee;">
+                            <strong>📋 Правила посещения:</strong>
+                            <ul style="margin: 5px 0 0 0; padding-left: 15px; font-size: 11px;">
+                                ${getVisitRules(group)}
+                            </ul>
+                        </div>
+                        <div style="margin-top: 5px; font-size: 10px; color: #666;">
+                            Координаты: ${point.lat.toFixed(6)}, ${point.lon.toFixed(6)}
+                        </div>
+                        <div style="margin-top: 8px; text-align: center;">
+                            <button onclick="addPointToRoute('${point.name}')" 
+                                    style="background: #007bff; color: white; border: none; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; margin-right: 5px;">
+                                ➕ В маршрут
+                            </button>
+                            <button onclick="zoomToFarm('${point.name}')" 
+                                    style="background: #6c757d; color: white; border: none; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer;">
+                                🔍 Найти
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            marker.bindPopup(popupContent, {
+                className: `popup-status-${group}`,
+                maxWidth: 300
+            });
+            
+            marker.addTo(markerLayer);
+            farmMarkers[point.name] = marker;
+            
+            return marker;
+        }
+
+        // === ПРАВИЛА ПОСЕЩЕНИЯ ===
+        function getVisitRules(group) {
+            const rules = {
+                0: "✓ Статус не определен<br>✓ Требуется загрузка данных",
+                1: "✓ СИЗ обязательны<br>✓ 1 ферма в день<br>✓ Стандартные меры",
+                2: "✓ СИЗ обязательны<br>✓ Повышенное внимание<br>✓ 1 ферма в день",
+                3: "✓ СИЗ обязательны<br>✓ Ограниченный доступ<br>✓ Согласование ОЖ",
+                4: "✓ Только утверждённый персонал<br>✓ Карантинный режим<br>✓ Строгие ограничения",
+                5: "✗ Посещение запрещено<br>✓ Карантинный режим<br>✓ Только ЧП с согласования",
+                's': "✓ Соблюдение графика работы<br>✓ Проверка документов<br>✓ Мойка/обработка обязательна<br>✓ Специальные правила для типа объекта"
+            };
+            
+            return rules[group] || rules[0];
+        }
+
+        // === ОБРАБОТКА ЗАГРУЗКИ EXCEL ФАЙЛА ===
+        document.getElementById('excelFile').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('mapLoading').classList.remove('d-none');
+                
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    
+                    let targetSheet = null;
+                    let targetSheetName = '';
+                    
+                    workbook.SheetNames.forEach(sheetName => {
+                        const worksheet = workbook.Sheets[sheetName];
+                        const range = XLSX.utils.decode_range(worksheet['!ref']);
+                        
+                        for (let row = 0; row <= Math.min(5, range.e.r); row++) {
+                            const cellA = worksheet[XLSX.utils.encode_cell({r: row, c: 0})];
+                            const cellB = worksheet[XLSX.utils.encode_cell({r: row, c: 1})];
+                            const cellC = worksheet[XLSX.utils.encode_cell({r: row, c: 2})];
+                            
+                            if (cellA && cellB && cellC && 
+                                (String(cellA.v).includes('Подр.') || String(cellB.v).includes('Название') || String(cellC.v).includes('Код'))) {
+                                targetSheet = worksheet;
+                                targetSheetName = sheetName;
+                                addDebugInfo(`Найден лист: "${sheetName}"`);
+                                break;
+                            }
+                        }
+                    });
+                    
+                    if (!targetSheet) {
+                        targetSheet = workbook.Sheets[workbook.SheetNames[0]];
+                        targetSheetName = workbook.SheetNames[0];
+                        addDebugInfo(`Используется первый лист: "${targetSheetName}"`);
+                    }
+                    
+                    const range = XLSX.utils.decode_range(targetSheet['!ref']);
+                    
+                    addDebugInfo(`Обработка листа "${targetSheetName}", диапазон: ${range.s.r}-${range.e.r} строк, ${range.s.c}-${range.e.c} столбцов`);
+                    
+                    processExcelDataByColumns(targetSheet, range);
+                    
+                } catch (error) {
+                    console.error('Ошибка обработки Excel:', error);
+                    addDebugInfo(`Ошибка: ${error.message}`);
+                    document.getElementById('mapLoading').classList.add('d-none');
+                    
+                    document.getElementById('statusAlert').innerHTML = 
+                        `<div class="alert alert-danger">❌ Ошибка загрузки файла: ${error.message}</div>`;
+                }
+            };
+            
+            reader.readAsArrayBuffer(file);
+        });
+
+        // === ОБРАБОТКА EXCEL ДАННЫХ ===
+        function processExcelDataByColumns(worksheet, range) {
+            const statusCount = {0:0, 1:0, 2:0, 3:0, 4:0, 5:0, 's': staticPoints.length};
+            let updatedCount = 0;
+            let notFoundCount = 0;
+            
+            addDebugInfo(`Обработка данных Excel. Диапазон: ${range.s.r}-${range.e.r} строк, ${range.s.c}-${range.e.c} столбцов`);
+            
+            const farmNamesMap = {};
+            allFarms.forEach(farm => {
+                const name = farm.name;
+                farmNamesMap[name.toLowerCase()] = name;
+                
+                if (name.includes('_')) {
+                    const spacedName = name.replace(/_/g, ' ');
+                    farmNamesMap[spacedName.toLowerCase()] = name;
+                }
+                
+                if (name.includes(' ')) {
+                    const noSpaceName = name.replace(/ /g, '');
+                    farmNamesMap[noSpaceName.toLowerCase()] = name;
+                }
+                
+                if (name.includes('БМК')) {
+                    const withoutBMK = name.replace('БМК', '').trim();
+                    if (withoutBMK) farmNamesMap[withoutBMK.toLowerCase()] = name;
+                }
+            });
+            
+            for (let row = 1; row <= range.e.r; row++) {
+                try {
+                    const nameCell = worksheet[XLSX.utils.encode_cell({r: row, c: 1})];
+                    if (!nameCell || !nameCell.v) continue;
+                    
+                    let farmName = String(nameCell.v).trim();
+                    if (!farmName || farmName === '') continue;
+                    
+                    farmName = farmName.replace(/[\r\n\t]/g, ' ').trim();
+                    
+                    let matchedFarmName = null;
+                    const cleanFarmName = farmName.replace(/_/g, ' ').trim().toLowerCase();
+                    
+                    if (farmNamesMap[farmName.toLowerCase()]) {
+                        matchedFarmName = farmNamesMap[farmName.toLowerCase()];
+                    } else if (farmNamesMap[cleanFarmName]) {
+                        matchedFarmName = farmNamesMap[cleanFarmName];
+                    } else {
+                        for (const key in farmNamesMap) {
+                            if (cleanFarmName.includes(key) || key.includes(cleanFarmName)) {
+                                matchedFarmName = farmNamesMap[key];
+                                break;
+                            }
+                        }
+                    }
+                    
+                    if (!matchedFarmName) {
+                        notFoundCount++;
+                        addDebugInfo(`Не найдена ферма: "${farmName}"`);
+                        continue;
+                    }
+                    
+                    const existingFarm = allFarms.find(f => f.name === matchedFarmName);
+                    if (!existingFarm) {
+                        notFoundCount++;
+                        continue;
+                    }
+                    
+                    const subdivisionCell = worksheet[XLSX.utils.encode_cell({r: row, c: 0})];
+                    let subdivision = '';
+                    if (subdivisionCell && subdivisionCell.v) {
+                        subdivision = String(subdivisionCell.v).trim();
+                    }
+                    
+                    const codeCell = worksheet[XLSX.utils.encode_cell({r: row, c: 2})];
+                    const farmCode = codeCell && codeCell.v ? String(codeCell.v).trim() : '';
+                    
+                    const statusCell = worksheet[XLSX.utils.encode_cell({r: row, c: 3})];
+                    let status = '';
+                    if (statusCell && statusCell.v) {
+                        status = String(statusCell.v).trim();
+                    }
+                    
+                    const groupCell = worksheet[XLSX.utils.encode_cell({r: row, c: 4})];
+                    let group = 0;
+                    if (groupCell && groupCell.v) {
+                        const groupText = String(groupCell.v).trim();
+                        group = parseGroupValue(groupText);
+                        addDebugInfo(`Ферма "${farmName}": группа из столбца E = "${groupText}" -> ${group}`);
+                    }
+                    
+                    existingFarm.code = farmCode || existingFarm.code;
+                    existingFarm.status = status || statusConfig[group].name;
+                    existingFarm.group = group;
+                    // Используем подразделение из Excel, если оно есть, иначе оставляем из базы данных
+                    existingFarm.subdivision = subdivision || existingFarm.subdivision;
+                    
+                    if (existingFarm.subdivision && existingFarm.subdivision !== '') {
+                        if (!subdivisions[existingFarm.subdivision]) {
+                            subdivisions[existingFarm.subdivision] = [];
+                        }
+                        
+                        // Проверяем, есть ли уже эта ферма в подразделении
+                        const farmExists = subdivisions[existingFarm.subdivision].some(f => f.name === existingFarm.name);
+                        if (!farmExists) {
+                            subdivisions[existingFarm.subdivision].push(existingFarm);
+                        }
+                        
+                        if (subdivisionVisibility[existingFarm.subdivision] === undefined) {
+                            subdivisionVisibility[existingFarm.subdivision] = true;
+                        }
+                    }
+                    
+                    updateMarkerColor(existingFarm);
+                    
+                    statusCount[group] = (statusCount[group] || 0) + 1;
+                    updatedCount++;
+                    
+                    addDebugInfo(`✓ Обновлена ферма: "${existingFarm.name}" -> группа ${group}, статус "${existingFarm.status}", подразделение "${existingFarm.subdivision}"`);
+                    
+                } catch (error) {
+                    addDebugInfo(`Ошибка в строке ${row}: ${error.message}`);
+                }
+            }
+            
+            // Обновляем цвета для новых подразделений
+            Object.keys(subdivisions).forEach((subdivisionName, index) => {
+                if (!subdivisionColorsMap[subdivisionName]) {
+                    subdivisionColorsMap[subdivisionName] = subdivisionColors[index % subdivisionColors.length];
+                }
+            });
+            
+            const remainingGray = allFarms.filter(f => f.group === 0).length;
+            statusCount[0] = remainingGray;
+            
+            addDebugInfo(`=== ИТОГ ===`);
+            addDebugInfo(`Обновлено ферм: ${updatedCount}`);
+            addDebugInfo(`Не найдено в базе: ${notFoundCount}`);
+            addDebugInfo(`Осталось серых точек: ${remainingGray}`);
+            addDebugInfo(`Статических точек: ${staticPoints.length}`);
+            addDebugInfo(`Всего подразделений: ${Object.keys(subdivisions).length}`);
+            
+            Object.keys(subdivisions).forEach(subdivisionName => {
+                addDebugInfo(`  Подразделение "${subdivisionName}": ${subdivisions[subdivisionName].length} ферм`);
+            });
+            
+            addDebugInfo(`Распределение по группам:`);
+            for (let i = 1; i <= 5; i++) {
+                if (statusCount[i] > 0) {
+                    addDebugInfo(`  Группа ${i}: ${statusCount[i]} ферм`);
+                }
+            }
+            
+            updateStatusSummary(statusCount, allPoints.length);
+            updateFarmTable();
+            updateFarmSelect();
+            
+            // Обновляем ореолы подразделений
+            updateSubdivisionHalos();
+            
+            document.getElementById('mapLoading').classList.add('d-none');
+            
+            if (updatedCount > 0) {
+                document.getElementById('statusAlert').innerHTML = 
+                    `<div class="alert alert-success">✅ Файл успешно загружен!<br>
+                    Обновлено ферм: ${updatedCount}<br>
+                    Всего подразделений: ${Object.keys(subdivisions).length}<br>
+                    Все фермы перекрашены по группам биобезопасности<br>
+                    Обновлены разноцветные зоны для подразделений</div>`;
+            } else {
+                document.getElementById('statusAlert').innerHTML = 
+                    `<div class="alert alert-warning">⚠️ Не удалось обновить фермы. Проверьте соответствие названий.<br>
+                    Найдено ферм в Excel: ${range.e.r - 1}<br>
+                    Найдено в базе: ${updatedCount}<br>
+                    Не найдено: ${notFoundCount}</div>`;
+            }
+        }
+
+        // === ПАРСИНГ ГРУППЫ ИЗ ТЕКСТА ===
+        function parseGroupValue(text) {
+            if (!text) return 0;
+            
+            const str = String(text).trim().toLowerCase();
+            
+            if (str.includes('1') || str.includes('перв') || str.includes('чист')) return 1;
+            if (str.includes('2') || str.includes('втор') || str.includes('низк')) return 2;
+            if (str.includes('3') || str.includes('трет') || str.includes('высок')) return 3;
+            if (str.includes('4') || str.includes('четвер') || str.includes('вн.')) return 4;
+            if (str.includes('5') || str.includes('пят') || str.includes('гос')) return 5;
+            
+            const match = str.match(/\d+/);
+            if (match) {
+                const num = parseInt(match[0]);
+                if (num >= 1 && num <= 5) return num;
+            }
+            
+            return 0;
+        }
+
+        // === ОБНОВЛЕНИЕ ЦВЕТА МАРКЕРА ===
+        function updateMarkerColor(point) {
+            const marker = farmMarkers[point.name];
+            if (marker) {
+                marker.removeFrom(markerLayer);
+                
+                const newMarker = createMarker(point, false);
+                
+                if (!activeFilters.includes(point.group)) {
+                    newMarker.removeFrom(markerLayer);
+                }
+                
+                farmMarkers[point.name] = newMarker;
+            }
+        }
+
+        // === ФИЛЬТРАЦИЯ ===
+        function applyFilters() {
+            allPoints.forEach(point => {
+                const marker = farmMarkers[point.name];
+                if (marker) {
+                    if (activeFilters.includes(point.group)) {
+                        if (!markerLayer.hasLayer(marker)) {
+                            marker.addTo(markerLayer);
+                        }
+                    } else {
+                        if (markerLayer.hasLayer(marker)) {
+                            marker.removeFrom(markerLayer);
+                        }
+                    }
+                }
+            });
+        }
+
+        function toggleFilter(group) {
+            const index = activeFilters.indexOf(group);
+            if (index === -1) {
+                activeFilters.push(group);
+                document.querySelector(`[data-group="${group}"]`).classList.add('bg-opacity-100');
+                document.querySelector(`[data-group="${group}"]`).classList.remove('bg-opacity-25');
+            } else {
+                activeFilters.splice(index, 1);
+                document.querySelector(`[data-group="${group}"]`).classList.add('bg-opacity-25');
+                document.querySelector(`[data-group="${group}"]`).classList.remove('bg-opacity-100');
+            }
+            applyFilters();
+        }
+
+        function showAllFilters() {
+            activeFilters = [0, 1, 2, 3, 4, 5, 's'];
+            document.querySelectorAll('.filter-badge').forEach(badge => {
+                badge.classList.add('bg-opacity-100');
+                badge.classList.remove('bg-opacity-25');
+            });
+            applyFilters();
+        }
+
+        function showOnlyClean() {
+            activeFilters = [1];
+            document.querySelectorAll('.filter-badge').forEach(badge => {
+                const group = badge.getAttribute('data-group');
+                if (group === '1') {
+                    badge.classList.add('bg-opacity-100');
+                    badge.classList.remove('bg-opacity-25');
+                } else {
+                    badge.classList.add('bg-opacity-25');
+                    badge.classList.remove('bg-opacity-100');
+                }
+            });
+            applyFilters();
+        }
+
+        function showOnlyRisky() {
+            activeFilters = [4, 5];
+            document.querySelectorAll('.filter-badge').forEach(badge => {
+                const group = badge.getAttribute('data-group');
+                if (group === '4' || group === '5') {
+                    badge.classList.add('bg-opacity-100');
+                    badge.classList.remove('bg-opacity-25');
+                } else {
+                    badge.classList.add('bg-opacity-25');
+                    badge.classList.remove('bg-opacity-100');
+                }
+            });
+            applyFilters();
+        }
+
+        function resetToGray() {
+            allFarms.forEach(farm => {
+                farm.group = 0;
+                farm.status = 'Статус не определен';
+                // Не сбрасываем подразделение - оно остается из базы данных
+                updateMarkerColor(farm);
+            });
+            
+            // Не сбрасываем подразделения полностью, только статусы
+            updateFarmTable();
+            
+            document.getElementById('statusAlert').innerHTML = 
+                `<div class="alert alert-info">🔄 Все фермы сброшены к серым точкам. Загрузите Excel файл для обновления статусов.</div>`;
+        }
+
+        // === ОБНОВЛЕНИЕ СВОДКИ СТАТУСОВ ===
+        function updateStatusSummary(statusCount, totalPoints) {
+            const summary = document.getElementById('statusSummary');
+            let html = `📊 Всего объектов: ${totalPoints}<br>`;
+            
+            for (let i = 1; i <= 5; i++) {
+                if (statusCount[i] > 0) {
+                    html += `<span class="status-${i}">${statusConfig[i].icon} ${statusCount[i]}</span> `;
+                }
+            }
+            
+            if (statusCount['s'] > 0) {
+                html += `<span style="color: #007bff;">🔵 ${statusCount['s']}</span> `;
+            }
+            
+            if (statusCount[0] > 0) {
+                html += `<span style="color: #808080;">⚫ ${statusCount[0]}</span>`;
+            }
+            
+            summary.innerHTML = html;
+        }
+
+        // === ОБНОВЛЕНИЕ ТАБЛИЦЫ ФЕРМ ===
+        function updateFarmTable() {
+            const tbody = document.getElementById('farmTableBody');
+            tbody.innerHTML = '';
+            
+            const groupedFarms = {};
+            allFarms.forEach(farm => {
+                const subdivision = farm.subdivision || 'Не указано';
+                if (!groupedFarms[subdivision]) {
+                    groupedFarms[subdivision] = [];
+                }
+                groupedFarms[subdivision].push(farm);
+            });
+            
+            const staticFarmsGroup = {
+                'Статические точки': allPoints.filter(p => p.isStatic)
+            };
+            
+            const allGroups = { ...groupedFarms, ...staticFarmsGroup };
+            
+            Object.keys(allGroups).forEach(subdivisionName => {
+                const farmsInGroup = allGroups[subdivisionName];
+                
+                const groupRow = document.createElement('tr');
+                groupRow.className = 'subdivision-group';
+                groupRow.innerHTML = `
+                    <td colspan="7">
+                        <strong>${subdivisionName}</strong>
+                        <span class="badge bg-secondary ms-2">${farmsInGroup.length} объектов</span>
+                    </td>
+                `;
+                tbody.appendChild(groupRow);
+                
+                farmsInGroup.forEach(farm => {
+                    const row = document.createElement('tr');
+                    row.className = 'farm-row';
+                    
+                    const groupClass = farm.group === 's' ? `group-${farm.group}` : `group-${farm.group}`;
+                    const groupBadge = `<span class="badge ${groupClass}">${farm.group === 's' ? 'S' : farm.group}</span>`;
+                    
+                    // Рассчитываем расстояние до бойни для ферм
+                    const distanceToSlaughterhouse = farm.isStatic ? '' : `${getDistanceToSlaughterhouse(farm.lat, farm.lon)} км`;
+                    
+                    row.innerHTML = `
+                        <td>
+                            <strong>${farm.name}</strong>
+                            ${farm.code ? `<br><small class="text-muted">${farm.code}</small>` : ''}
+                        </td>
+                        <td>${farm.isStatic ? farm.type : 'Ферма'}</td>
+                        <td>${farm.subdivision || (farm.isStatic ? 'Статичная точка' : 'Не указано')}</td>
+                        <td>${farm.status}</td>
+                        <td>${groupBadge}</td>
+                        <td>
+                            ${farm.lat.toFixed(6)}, ${farm.lon.toFixed(6)}
+                            ${distanceToSlaughterhouse ? `<br><small class="text-muted">${distanceToSlaughterhouse} до бойни</small>` : ''}
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary" onclick="zoomToFarm('${farm.name}')">
+                                🔍
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" onclick="addPointToRoute('${farm.name}')">
+                                ➕
+                            </button>
+                        </td>
+                    `;
+                    
+                    tbody.appendChild(row);
+                });
+            });
+            
+            document.querySelector('.card-header h6').textContent = `📋 Список объектов (${allPoints.length} объектов, ${Object.keys(allGroups).length} групп)`;
+        }
+
+        // === НАСТРОЙКА ПОИСКА ===
+        function setupSearch() {
+            const searchInput = document.getElementById('farmSearch');
+            const searchResults = document.getElementById('searchResults');
+            
+            searchInput.addEventListener('input', function() {
+                const query = this.value.toLowerCase().trim();
+                searchResults.innerHTML = '';
+                searchResults.style.display = 'none';
+                
+                if (query.length < 2) return;
+                
+                const results = allPoints.filter(point => 
+                    point.name.toLowerCase().includes(query) || 
+                    (point.code && point.code.toLowerCase().includes(query)) ||
+                    (point.subdivision && point.subdivision.toLowerCase().includes(query))
+                ).slice(0, 10);
+                
+                if (results.length > 0) {
+                    results.forEach(point => {
+                        const item = document.createElement('div');
+                        item.className = 'search-result-item';
+                        item.innerHTML = `
+                            <div class="search-result-name">${point.name}</div>
+                            <div class="search-result-details">
+                                ${point.code ? point.code + ' • ' : ''}
+                                ${point.subdivision || (point.isStatic ? 'Статичная точка' : 'Не указано')} • 
+                                ${point.isStatic ? point.type : 'Ферма'}
+                            </div>
+                        `;
+                        item.addEventListener('click', function() {
+                            zoomToFarm(point.name);
+                            searchResults.style.display = 'none';
+                            searchInput.value = point.name;
+                        });
+                        searchResults.appendChild(item);
+                    });
+                    searchResults.style.display = 'block';
+                }
+            });
+            
+            document.addEventListener('click', function(e) {
+                if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+                    searchResults.style.display = 'none';
+                }
+            });
+        }
+
+        // === ПОИСК ФЕРМЫ ПО НАЗВАНИЮ ===
+        function findFarmByName() {
+            const query = document.getElementById('farmSearch').value.trim().toLowerCase();
+            if (!query) {
+                document.getElementById('searchStatus').innerHTML = '<span class="text-warning">Введите название фермы</span>';
+                return;
+            }
+            
+            const results = allPoints.filter(point => 
+                point.name.toLowerCase().includes(query)
+            );
+            
+            if (results.length === 0) {
+                document.getElementById('searchStatus').innerHTML = '<span class="text-danger">Ферма не найдена</span>';
+                return;
+            }
+            
+            if (results.length === 1) {
+                zoomToFarm(results[0].name);
+                document.getElementById('searchStatus').innerHTML = `<span class="text-success">Найдена ферма: ${results[0].name}</span>`;
+            } else {
+                const searchResults = document.getElementById('searchResults');
+                searchResults.innerHTML = '';
+                results.slice(0, 10).forEach(point => {
+                    const item = document.createElement('div');
+                    item.className = 'search-result-item';
+                    item.innerHTML = `
+                        <div class="search-result-name">${point.name}</div>
+                        <div class="search-result-details">
+                            ${point.code ? point.code + ' • ' : ''}
+                            ${point.subdivision || (point.isStatic ? 'Статичная точка' : 'Не указано')}
+                        </div>
+                    `;
+                    item.addEventListener('click', () => {
+                        zoomToFarm(point.name);
+                        document.getElementById('farmSearch').value = point.name;
+                        searchResults.style.display = 'none';
+                    });
+                    searchResults.appendChild(item);
+                });
+                searchResults.style.display = 'block';
+                document.getElementById('searchStatus').innerHTML = `<span class="text-info">Найдено ${results.length} ферм. Выберите из списка:</span>`;
+            }
+        }
+
+        // === ОЧИСТКА ПОИСКА ===
+        function clearSearch() {
+            document.getElementById('farmSearch').value = '';
+            document.getElementById('searchResults').style.display = 'none';
+            document.getElementById('searchStatus').innerHTML = '';
+            
+            if (highlightedMarker) {
+                highlightedMarker.setZIndexOffset(0);
+                highlightedMarker = null;
+            }
+        }
+
+        // === ПРИБЛИЖЕНИЕ К ФЕРМЕ ===
+        function zoomToFarm(farmName) {
+            const marker = farmMarkers[farmName];
+            if (marker) {
+                if (highlightedMarker) {
+                    highlightedMarker.setZIndexOffset(0);
+                }
+                
+                marker.setZIndexOffset(1000);
+                marker.openPopup();
+                
+                map.setView(marker.getLatLng(), 12, {
+                    animate: true,
+                    duration: 1
+                });
+                
+                highlightedMarker = marker;
+                
+                const iconElement = marker.getElement();
+                if (iconElement) {
+                    iconElement.classList.add('highlighted-marker');
+                    setTimeout(() => {
+                        iconElement.classList.remove('highlighted-marker');
+                    }, 3000);
+                }
+            }
+        }
+
+        // === ОБНОВЛЕНИЕ СПИСКА ФЕРМ ДЛЯ МАРШРУТИЗАЦИИ ===
+        function updateFarmSelect() {
+            const select = document.getElementById('farmSelect');
+            select.innerHTML = '<option value="">Выберите ферму для добавления в маршрут</option>';
+            
+            const groupedOptions = {};
+            
+            allPoints.forEach(point => {
+                const group = point.subdivision || (point.isStatic ? 'Статические точки' : 'Не указано');
+                if (!groupedOptions[group]) {
+                    groupedOptions[group] = [];
+                }
+                groupedOptions[group].push(point);
+            });
+            
+            Object.keys(groupedOptions).forEach(group => {
+                const optgroup = document.createElement('optgroup');
+                optgroup.label = `${group} (${groupedOptions[group].length})`;
+                
+                groupedOptions[group].forEach(point => {
+                    const option = document.createElement('option');
+                    option.value = point.name;
+                    option.textContent = `${point.name} ${point.code ? `(${point.code})` : ''} - ${point.isStatic ? point.type : 'Группа ' + point.group}`;
+                    optgroup.appendChild(option);
+                });
+                
+                select.appendChild(optgroup);
+            });
+        }
+
+        // === ДОБАВЛЕНИЕ ТОЧКИ В МАРШРУТ ===
+        function addPointToRoute(farmName) {
+            const point = allPoints.find(p => p.name === farmName);
+            if (!point) {
+                alert('Точка не найдена: ' + farmName);
+                return;
+            }
+            
+            if (routeWaypoints.some(wp => wp.name === farmName)) {
+                alert('Эта точка уже добавлена в маршрут');
+                return;
+            }
+            
+            routeWaypoints.push({
+                name: farmName,
+                point: point
+            });
+            
+            updateWaypointList();
+            
+            const marker = farmMarkers[farmName];
+            if (marker) {
+                marker.closePopup();
+            }
+            
+            document.getElementById('farmSelect').value = '';
+        }
+
+        // === ДОБАВЛЕНИЕ ТОЧКИ ИЗ ВЫПАДАЮЩЕГО СПИСКА ===
+        function addWaypoint() {
+            const farmSelect = document.getElementById('farmSelect');
+            const pointName = farmSelect.value;
+            
+            if (!pointName) {
+                alert('Пожалуйста, выберите точку из списка');
+                return;
+            }
+            
+            addPointToRoute(pointName);
+        }
+
+        // === ОБНОВЛЕНИЕ СПИСКА ТОЧЕК МАРШРУТА ===
+        function updateWaypointList() {
+            const list = document.getElementById('waypointList');
+            list.innerHTML = '';
+            
+            if (routeWaypoints.length === 0) {
+                list.innerHTML = '<div class="text-center text-muted p-3">Точки маршрута не добавлены</div>';
+                return;
+            }
+            
+            routeWaypoints.forEach((waypoint, index) => {
+                const point = waypoint.point;
+                const group = point.group;
+                const groupColor = statusConfig[group].color;
+                const textColor = group === 2 ? '#000' : 'white';
+                
+                const item = document.createElement('div');
+                item.className = 'waypoint-item';
+                item.innerHTML = `
+                    <div class="waypoint-number" style="background-color: ${groupColor}; color: ${textColor}">
+                        ${index + 1}
+                    </div>
+                    <div class="waypoint-name">
+                        <strong>${point.name}</strong>
+                        <br>
+                        <small class="text-muted">${point.isStatic ? point.type : 'Группа ' + point.group}</small>
+                    </div>
+                    <div class="waypoint-actions">
+                        <button class="btn btn-sm btn-outline-primary" onclick="zoomToFarm('${point.name}')" title="Посмотреть на карте">
+                            🔍
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="removeWaypoint(${index})" title="Удалить">
+                            ✕
+                        </button>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        // === УДАЛЕНИЕ ТОЧКИ ИЗ МАРШРУТА ===
+        function removeWaypoint(index) {
+            routeWaypoints.splice(index, 1);
+            updateWaypointList();
+        }
+
+        // === РАСЧЕТ И ПРОВЕРКА МАРШРУТА ===
+        function calculateRoute() {
+            if (routeWaypoints.length < 2) {
+                alert('Добавьте хотя бы 2 точки для построения маршрута');
+                return;
+            }
+            
+            const vehicleType = document.getElementById('vehicleType').value;
+            const routeInfo = document.getElementById('routeInfo');
+            const routeDetails = document.getElementById('routeDetails');
+            const routeStats = document.getElementById('routeStats');
+            const routeSegments = document.getElementById('routeSegments');
+            const safetyCheck = document.getElementById('safetyCheck');
+            const transportReq = document.getElementById('transportRequirements');
+            
+            routeInfo.classList.remove('d-none');
+            
+            let detailsHtml = `<strong>Маршрут:</strong><br>`;
+            routeWaypoints.forEach((waypoint, index) => {
+                detailsHtml += `${index + 1}. ${waypoint.name} (${waypoint.point.isStatic ? waypoint.point.type : 'Группа ' + waypoint.point.group})<br>`;
+            });
+            
+            detailsHtml += `<br><strong>Тип транспорта:</strong> ${transportRequirements[vehicleType].name}`;
+            routeDetails.innerHTML = detailsHtml;
+            
+            let safetyMessages = [];
+            let hasErrors = false;
+            let hasWarnings = false;
+            let segmentsHtml = '';
+            
+            for (let i = 0; i < routeWaypoints.length - 1; i++) {
+                const fromPoint = routeWaypoints[i].point;
+                const toPoint = routeWaypoints[i + 1].point;
+                
+                const fromGroup = fromPoint.group;
+                const toGroup = toPoint.group;
+                
+                // Используем новую функцию для получения правил с учетом особых случаев
+                const rule = getSafetyRule(vehicleType, fromGroup, toGroup, fromPoint, toPoint);
+                
+                let segmentClass = 'route-segment';
+                let segmentIcon = '✅';
+                let segmentStatus = 'Разрешено';
+                
+                if (rule === 'D' || rule === 'B') {
+                    hasErrors = true;
+                    segmentClass = 'route-segment-danger';
+                    segmentIcon = '❌';
+                    segmentStatus = 'Запрещено';
+                    safetyMessages.push(`❌ <strong>Запрещено:</strong> перемещение из "${fromPoint.name}" (${fromPoint.isStatic ? fromPoint.type : 'гр. ' + fromGroup}) в "${toPoint.name}" (${toPoint.isStatic ? toPoint.type : 'гр. ' + toGroup})`);
+                } else if (rule === 'C*' || rule === 'A') {
+                    hasWarnings = true;
+                    segmentClass = 'route-segment-warning';
+                    segmentIcon = '⚠️';
+                    segmentStatus = 'Требует согласования';
+                    safetyMessages.push(`⚠️ <strong>Требуется согласование:</strong> перемещение из "${fromPoint.name}" (${fromPoint.isStatic ? fromPoint.type : 'гр. ' + fromGroup}) в "${toPoint.name}" (${toPoint.isStatic ? toPoint.type : 'гр. ' + toGroup})`);
+                } else if (rule === 'C' || rule === 'A') {
+                    segmentIcon = '✅';
+                    segmentStatus = 'Разрешено';
+                    safetyMessages.push(`✅ <strong>Разрешено:</strong> перемещение из "${fromPoint.name}" (${fromPoint.isStatic ? fromPoint.type : 'гр. ' + fromGroup}) в "${toPoint.name}" (${toPoint.isStatic ? toPoint.type : 'гр. ' + toGroup})`);
+                }
+                
+                segmentsHtml += `
+                    <div class="${segmentClass}">
+                        ${segmentIcon} <strong>Сегмент ${i+1}:</strong> ${fromPoint.name} → ${toPoint.name}<br>
+                        <small>Статус: ${segmentStatus} | Правило: ${rule}</small>
+                    </div>
+                `;
+            }
+            
+            routeSegments.innerHTML = segmentsHtml;
+            
+            // Проверяем особые правила для фидлотов
+            const hasFidlot = routeWaypoints.some(wp => 
+                wp.point.isStatic && 
+                wp.point.pointType === 'fidlot'
+            );
+            
+            const hasSlaughterhouse = routeWaypoints.some(wp => 
+                wp.point.isStatic && 
+                wp.point.pointType === 'slaughterhouse'
+            );
+            
+            const hasAnimalsFromRiskyToFidlot = routeWaypoints.some((wp, index) => {
+                const nextWp = routeWaypoints[index + 1];
+                if (!nextWp) return false;
+                
+                const fromGroup = wp.point.group;
+                const toIsFidlot = nextWp.point.isStatic && 
+                    nextWp.point.pointType === 'fidlot';
+                
+                return (fromGroup === 4 || fromGroup === 5) && toIsFidlot;
+            });
+            
+            const hasAnimalsFromRiskyToSlaughterhouse = routeWaypoints.some((wp, index) => {
+                const nextWp = routeWaypoints[index + 1];
+                if (!nextWp) return false;
+                
+                const fromGroup = wp.point.group;
+                const toIsSlaughterhouse = nextWp.point.isStatic && 
+                    nextWp.point.pointType === 'slaughterhouse';
+                
+                return (fromGroup === 4 || fromGroup === 5) && toIsSlaughterhouse;
+            });
+            
+            if (hasSlaughterhouse && vehicleType === 'animal') {
+                if (hasAnimalsFromRiskyToSlaughterhouse) {
+                    safetyMessages.push(`✅ <strong>Особое правило:</strong> Животные могут ехать на бойню (БПСЖ) с любых ферм, включая группы 4 и 5`);
+                    safetyMessages.push(`⚠️ <strong>Внимание:</strong> После посещения ферм 4-5 групп и бойни транспорт должен пройти полную мойку и дезинфекцию на мойке`);
+                } else {
+                    safetyMessages.push(`✅ <strong>Разрешено:</strong> Перевозка животных на бойню (БПСЖ) с любых ферм`);
+                }
+            }
+            
+            if (hasFidlot && vehicleType === 'animal') {
+                if (hasAnimalsFromRiskyToFidlot) {
+                    safetyMessages.push(`❌ <strong>Запрещено:</strong> Перевозка животных на фидлоты с ферм 4-5 групп не разрешена!`);
+                    hasErrors = true;
+                } else {
+                    safetyMessages.push(`✅ <strong>Особое правило:</strong> Фидлоты работают как чистые фермы (1 группа) при перевозках животных`);
+                }
+            }
+            
+            let safetyClass = 'safety-safe';
+            let safetyIcon = '✅';
+            let safetyTitle = 'Маршрут безопасен';
+            
+            if (hasErrors) {
+                safetyClass = 'safety-danger';
+                safetyIcon = '❌';
+                safetyTitle = 'Маршрут содержит нарушения!';
+            } else if (hasWarnings) {
+                safetyClass = 'safety-warning';
+                safetyIcon = '⚠️';
+                safetyTitle = 'Маршрут требует согласования';
+            }
+            
+            safetyCheck.innerHTML = `
+                <div class="${safetyClass} safety-alert">
+                    <strong>${safetyIcon} ${safetyTitle}</strong><br>
+                    ${safetyMessages.join('<br>')}
+                </div>
+            `;
+            
+            const req = transportRequirements[vehicleType];
+            transportReq.innerHTML = `
+                <strong>Требования к ${req.name.toLowerCase()}:</strong><br>
+                ${req.requirements.map(r => `• ${r}`).join('<br>')}
+            `;
+            
+            // Отображаем маршрут на карте
+            displayRouteOnMap();
+        }
+
+        // === ОТОБРАЖЕНИЕ МАРШРУТА НА КАРТЕ ===
+        function displayRouteOnMap() {
+            if (routingControl) {
+                map.removeControl(routingControl);
+                routingControl = null;
+            }
+            
+            routeMarkers.forEach(marker => marker.remove());
+            routeMarkers = [];
+            
+            routeWaypoints.forEach((waypoint, index) => {
+                const point = waypoint.point;
+                const group = point.group;
+                const groupColor = statusConfig[group].color;
+                const textColor = group === 2 ? '#000' : 'white';
+                
+                const marker = L.marker([point.lat, point.lon], {
+                    icon: L.divIcon({
+                        html: `
+                            <div style="
+                                background-color: ${groupColor};
+                                color: ${textColor};
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 50%;
+                                display: flex;
+                                align-items: center;
+                                justify-content: center;
+                                font-weight: bold;
+                                border: 3px solid white;
+                                box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+                            ">
+                                ${index + 1}
+                            </div>
+                        `,
+                        className: 'custom-marker',
+                        iconSize: [30, 30],
+                        iconAnchor: [15, 15]
+                    }),
+                    title: `${index + 1}. ${point.name} (${point.isStatic ? point.type : 'Группа ' + group})`
+                }).addTo(map);
+                
+                routeMarkers.push(marker);
+            });
+            
+            try {
+                const waypointCoords = routeWaypoints.map(wp => 
+                    L.latLng(wp.point.lat, wp.point.lon)
+                );
+                
+                routingControl = L.Routing.control({
+                    waypoints: waypointCoords,
+                    routeWhileDragging: false,
+                    lineOptions: {
+                        styles: [{ 
+                            color: '#007bff', 
+                            weight: 5,
+                            opacity: 0.7
+                        }]
+                    },
+                    createMarker: function() {
+                        return null;
+                    },
+                    show: false,
+                    fitSelectedRoutes: true,
+                    showAlternatives: false,
+                    router: L.Routing.osrmv1({
+                        serviceUrl: 'https://router.project-osrm.org/route/v1'
+                    })
+                }).addTo(map);
+                
+                const routingContainer = document.querySelector('.leaflet-routing-container');
+                if (routingContainer) {
+                    routingContainer.style.display = 'none';
+                }
+                
+                routingControl.on('routesfound', function(e) {
+                    const routes = e.routes;
+                    if (routes && routes.length > 0) {
+                        const route = routes[0];
+                        updateRouteStats(route.summary);
+                    }
+                });
+                
+            } catch (error) {
+                console.error('Ошибка построения маршрута:', error);
+                alert('Не удалось построить маршрут. Проверьте соединение с интернетом.');
+                
+                updateRouteStats({
+                    totalDistance: calculateTotalDistance(),
+                    totalTime: calculateEstimatedTime()
+                });
+            }
+        }
+
+        // === ОБНОВЛЕНИЕ СТАТИСТИКИ МАРШРУТА ===
+        function updateRouteStats(summary) {
+            const routeStats = document.getElementById('routeStats');
+            
+            if (!summary) {
+                summary = {
+                    totalDistance: calculateTotalDistance(),
+                    totalTime: calculateEstimatedTime()
+                };
+            }
+            
+            const totalDistance = summary.totalDistance || calculateTotalDistance();
+            const totalTime = summary.totalTime || calculateEstimatedTime();
+            
+            const distanceKm = (totalDistance / 1000).toFixed(1);
+            const hours = Math.floor(totalTime / 3600);
+            const minutes = Math.floor((totalTime % 3600) / 60);
+            
+            routeStats.innerHTML = `
+                <div class="route-stat-item">
+                    <div class="route-stat-value">${distanceKm} км</div>
+                    <div class="route-stat-label">Общее расстояние</div>
+                </div>
+                <div class="route-stat-item">
+                    <div class="route-stat-value">${hours}ч ${minutes}м</div>
+                    <div class="route-stat-label">Примерное время</div>
+                </div>
+                <div class="route-stat-item">
+                    <div class="route-stat-value">${routeWaypoints.length}</div>
+                    <div class="route-stat-label">Остановок</div>
+                </div>
+            `;
+        }
+
+        // === РАСЧЕТ ОБЩЕГО РАССТОЯНИЯ ===
+        function calculateTotalDistance() {
+            let totalDistance = 0;
+            
+            for (let i = 0; i < routeWaypoints.length - 1; i++) {
+                const fromPoint = routeWaypoints[i].point;
+                const toPoint = routeWaypoints[i + 1].point;
+                
+                const distance = calculateDistance(
+                    fromPoint.lat, fromPoint.lon,
+                    toPoint.lat, toPoint.lon
+                );
+                
+                totalDistance += distance;
+            }
+            
+            return totalDistance;
+        }
+
+        // === РАСЧЕТ РАССТОЯНИЯ МЕЖДУ ДВУМЯ ТОЧКАМИ ===
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3;
+            const φ1 = lat1 * Math.PI / 180;
+            const φ2 = lat2 * Math.PI / 180;
+            const Δφ = (lat2 - lat1) * Math.PI / 180;
+            const Δλ = (lon2 - lon1) * Math.PI / 180;
+            
+            const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                    Math.cos(φ1) * Math.cos(φ2) *
+                    Math.sin(Δλ/2) * Math.sin(Δλ/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            
+            return R * c;
+        }
+
+        // === РАСЧЕТ ПРИБЛИЗИТЕЛЬНОГО ВРЕМЕНИ В ПУТИ ===
+        function calculateEstimatedTime() {
+            const totalDistance = calculateTotalDistance() / 1000;
+            const avgSpeed = 60;
+            const timeHours = totalDistance / avgSpeed;
+            const additionalTime = routeWaypoints.length * 0.25;
+            const totalTimeHours = timeHours + additionalTime;
+            
+            return totalTimeHours * 3600;
+        }
+
+        // === ОЧИСТКА МАРШРУТА ===
+        function clearRoute() {
+            if (routingControl) {
+                map.removeControl(routingControl);
+                routingControl = null;
+            }
+            
+            routeMarkers.forEach(marker => marker.remove());
+            routeMarkers = [];
+            
+            routeWaypoints = [];
+            
+            updateWaypointList();
+            document.getElementById('routeInfo').classList.add('d-none');
+            document.getElementById('farmSelect').value = '';
+            
+            const routingContainer = document.querySelector('.leaflet-routing-container');
+            if (routingContainer) {
+                routingContainer.style.display = 'none';
+            }
+        }
+
+        // === ОТЛАДОЧНАЯ ИНФОРМАЦИЯ ===
+        function addDebugInfo(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            debugLog.push(`[${timestamp}] ${message}`);
+            
+            if (debugLog.length > 50) {
+                debugLog = debugLog.slice(-50);
+            }
+            
+            const debugInfo = document.getElementById('debugInfo');
+            if (!debugInfo.classList.contains('d-none')) {
+                debugInfo.innerHTML = debugLog.join('\n');
+            }
+        }
+
+        // === ПЕРЕКЛЮЧЕНИЕ ОТЛАДОЧНОЙ ИНФОРМАЦИИ ===
+        function toggleDebugInfo() {
+            const debugInfo = document.getElementById('debugInfo');
+            if (debugInfo.classList.contains('d-none')) {
+                debugInfo.innerHTML = debugLog.join('\n');
+                debugInfo.classList.remove('d-none');
+            } else {
+                debugInfo.classList.add('d-none');
+            }
+        }
+
+        // === ПОКАЗ ДИАЛОГА УСТАНОВКИ ПЛАГИНА ===
+        function showPluginInstallDialog() {
+            const modal = new bootstrap.Modal(document.getElementById('pluginDialog'));
+            modal.show();
+        }
+
+        // === УСТАНОВКА ПЛАГИНА МАРШРУТИЗАЦИИ ===
+        function installRoutingPlugin() {
+            addDebugInfo('Плагин уже установлен');
+            bootstrap.Modal.getInstance(document.getElementById('pluginDialog')).hide();
+            
+            document.getElementById('calculateRouteBtn').disabled = false;
+            document.getElementById('calculateRouteBtn').innerHTML = '🚗 Построить маршрут';
+            document.getElementById('installPluginBtn').style.display = 'none';
+            
+            alert('✅ Плагин маршрутизации уже установлен!');
+        }
+
+        // === ИНИЦИАЛИЗАЦИЯ ===
+        window.onload = function() {
+            initMap();
+            
+            document.querySelectorAll('.filter-badge').forEach(badge => {
+                const group = badge.getAttribute('data-group');
+                let color;
+                if (group === '0') {
+                    color = '#808080';
+                } else if (group === '3') {
+                    color = '#fd7e14';
+                } else if (group === '5') {
+                    color = '#8b0000';
+                } else if (group === 's') {
+                    color = '#007bff';
+                } else {
+                    color = statusConfig[group].color;
+                }
+                badge.style.backgroundColor = color;
+                badge.classList.add('bg-opacity-100');
+                
+                if (group === '2') {
+                    badge.classList.add('text-dark');
+                } else {
+                    badge.classList.add('text-white');
+                }
+            });
+            
+            addDebugInfo('Система готова к работе. Все точки загружены.');
+            addDebugInfo('✅ Ореолы подразделений созданы СРАЗУ при загрузке страницы');
+            addDebugInfo(`✅ Создано ${Object.keys(subdivisions).length} подразделений из базы данных`);
+            addDebugInfo('✅ Цветные зоны подразделений видны на карте');
+            addDebugInfo('✅ Слой подразделений ВКЛЮЧЕН изначально');
+            addDebugInfo('❗ Особое правило 1: Животные могут ехать на бойню (БПСЖ) с любых ферм');
+            addDebugInfo('❗ Особое правило 2: Фидлоты работают как чистые фермы (1 группа) при перевозках');
+            addDebugInfo('❌ Запрещено: Перевозка животных на фидлоты с ферм 4-5 групп');
+            addDebugInfo('✅ Панель управления подразделениями в левом нижнем углу карты');
+            addDebugInfo('✅ Плагин маршрутизации уже установлен и готов к работе');
+        };
+    </script>
+</body>
+</html>

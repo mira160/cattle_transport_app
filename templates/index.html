@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐄 Планирование перевозок КРС</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px 0;
+            margin-bottom: 30px;
+            border-radius: 0 0 20px 20px;
+        }
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            transition: transform 0.3s;
+            height: 100%;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        .btn-action {
+            padding: 20px;
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+        }
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+        .stat-label {
+            color: #6c757d;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .date-badge {
+            background: #e9ecef;
+            color: #495057;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h1 class="display-5 fw-bold">🐄 Планирование перевозок КРС</h1>
+                    <p class="lead mb-0">Автоматизация планирования животных между объектами с соблюдением правил биобезопасности</p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <div class="date-badge">
+                        <strong>{{ day_of_week }}, {{ current_date }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Статистика -->
+        <div class="row mb-4">
+            <div class="col-md-4 mb-3">
+                <div class="stat-card">
+                    <div class="stat-number">{{ transport_count }}</div>
+                    <div class="stat-label">Единиц транспорта</div>
+                </div>
+            </div>
+            <div class="col-md-4 mb-3">
+                <div class="stat-card">
+                    <div class="stat-number">{{ requests_count }}</div>
+                    <div class="stat-label">Заявок на перевозку</div>
+                </div>
+            </div>
+            <div class="col-md-4 mb-3">
+                <div class="stat-card">
+                    <div class="stat-number">{{ transport_count * 2 + requests_count }}</div>
+                    <div class="stat-label">Голов к перевозке</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Основные действия -->
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body text-center p-5">
+                        <div class="mb-4">
+                            <div style="font-size: 3rem;">🚛</div>
+                        </div>
+                        <h3 class="card-title mb-3">Транспорт на сегодня</h3>
+                        <p class="card-text text-muted mb-4">
+                            Укажите количество и типы транспорта, доступного для перевозок
+                        </p>
+                        <a href="/transport" class="btn btn-primary btn-lg btn-action w-100">
+                            📝 Ввести транспорт
+                        </a>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body text-center p-5">
+                        <div class="mb-4">
+                            <div style="font-size: 3rem;">📋</div>
+                        </div>
+                        <h3 class="card-title mb-3">Заявки на перевозку</h3>
+                        <p class="card-text text-muted mb-4">
+                            Добавьте заявки от ферм с указанием животных, количества и веса
+                        </p>
+                        <a href="/requests" class="btn btn-success btn-lg btn-action w-100">
+                            ➕ Добавить заявки
+                        </a>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body text-center p-5">
+                        <div class="mb-4">
+                            <div style="font-size: 3rem;">📊</div>
+                        </div>
+                        <h3 class="card-title mb-3">Планирование маршрутов</h3>
+                        <p class="card-text text-muted mb-4">
+                            Сгенерируйте оптимальный план перевозок с учётом всех правил
+                        </p>
+                        <a href="/plan" class="btn btn-warning btn-lg btn-action w-100">
+                            🚀 Создать план
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Добавьте эту карточку в ряд с другими -->
+<div class="col-md-4">
+    <div class="card">
+        <div class="card-body text-center p-5">
+            <div class="mb-4">
+                <div style="font-size: 3rem;">🗺️</div>
+            </div>
+            <h3 class="card-title mb-3">Карта биобезопасности</h3>
+            <p class="card-text text-muted mb-4">
+                Интерактивная карта ферм с пирамидой биобезопасности и загрузкой Excel
+            </p>
+            <a href="/biosecurity_map" class="btn btn-info btn-lg btn-action w-100">
+                🗺️ Открыть карту
+            </a>
+        </div>
+    </div>
+</div>
+
+        <!-- Быстрый старт -->
+        <div class="row mt-5">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0">📋 Быстрый старт</h5>
+                    </div>
+                    <div class="card-body">
+                        <ol>
+                            <li class="mb-2"><strong>Шаг 1:</strong> Перейдите в раздел "Транспорт на сегодня" и укажите доступные машины</li>
+                            <li class="mb-2"><strong>Шаг 2:</strong> В разделе "Заявки" добавьте заявки от ферм на перевозку животных</li>
+                            <li class="mb-2"><strong>Шаг 3:</strong> Нажмите "Создать план" для автоматического расчёта оптимальных маршрутов</li>
+                            <li><strong>Шаг 4:</strong> Скачайте готовый план в формате Excel для передачи водителям</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-5 py-4 text-center text-muted">
+        <div class="container">
+            <p class="mb-0">Система планирования перевозок КРС © 2024 | Техническое задание: автоматизация планирования животных между объектами</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
