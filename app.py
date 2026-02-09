@@ -1,309 +1,504 @@
-"""
-🐄 СИСТЕМА ПЛАНИРОВАНИЯ ПЕРЕВОЗОК КРС
-Простой веб-интерфейс для логистов
-Запуск: python app.py
-Открыть: http://localhost:5000
-"""
-
-import json
-from datetime import datetime
-from flask import Flask, render_template, request, jsonify, send_file
 import os
+from flask import Flask, render_template, request, jsonify, send_file
+from flask_cors import CORS
+import pandas as pd
+from datetime import datetime, timedelta
+import json
+
+# Импортируем наши модели и утилиты
+from models import db, init_db, Transport, AnimalGroup, Farm, TransportRequest, Route, RoutePoint, BioSecurityRule
+from planning_algorithm import PlanGenerator
+from utils.data_processor import DataProcessor
+from utils.export_excel import ExcelExporter
 
 app = Flask(__name__)
-app.secret_key = 'cattle-transport-secret-key-2024'
+CORS(app)
 
-# ============================================================================
-# БАЗОВЫЕ СПРАВОЧНИКИ ИЗ ТЗ (будут в БД, пока в памяти)
-# ============================================================================
+# Конфигурация
+app.config['SECRET_KEY'] = 'dev-secret-key-change-in-production'
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///transport.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['UPLOAD_FOLDER'] = 'static/uploads'
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16 MB
 
-# 1. Транспорт (Таблица из ТЗ)
-TRANSPORT_TYPES = [
-    {"id": 1, "name": "Контейнер", "short": "15т", "capacity_kg": 14000},
-    {"id": 2, "name": "Спец.прицеп 1-этажный (14м)", "short": "18т", "capacity_kg": 17000},
-    {"id": 3, "name": "Спец.прицеп 1-этажный (16м)", "short": "24т", "capacity_kg": 23000},
-    {"id": 4, "name": "Спец.прицеп 2-этажный (пицеоль)", "short": "ГАЗ", "capacity_kg": 4500},
-    {"id": 5, "name": "Спец.прицеп 2-этажный (меррит)", "short": "ДФ", "capacity_kg": 4500},
-    {"id": 6, "name": "IPV", "short": "МАЗ", "capacity_kg": 11000},
-    {"id": 7, "name": "ДФ", "short": "ОДАЗ", "capacity_kg": 11000},
-    {"id": 8, "name": "Газон", "short": "пц", "capacity_kg": 16000}
-]
+# Инициализация базы данных
+db.init_app(app)
 
-# 2. Технические группы животных (п.2 ТЗ)
-ANIMAL_GROUPS = [
-    "КОРОВЫ СТЕЛЬН.", "НЕТЕЛИ", "ТЕЛКИ.РЕМ.", "КОРОВЫ.ОТК.", 
-    "ТЕЛКИ.ДОР.", "ТЕЛКИ.ОТК.", "КОРОВЫ НЕСТЕЛЬН.", "ТЕЛКИ.РЕМ.ДОР.",
-    "ТЕЛКИ.ПОД.", "БЫКИ", "БЫКИ.ОТК.", "БЫЧКИ.ДОР", "БЫЧКИ.ОТК.",
-    "БЫЧКИ.ПОД.", "БЫЧКИ.РЕМ.", "БЫЧКИ.РЕМ.ДОР."
-]
-
-# 3. Виды перемещений (п.7 ТЗ)
-MOVE_TYPES = [
-    "товарный убой", "вывоз на поля/с полей", "межферменные",
-    "сан. брак", "тех. брак", "продажа"
-]
-
-# 4. Фермы (первые 10 для примера, в реальности 94)
-FARMS = [
-    {"id": 1, "name": "Кретово", "subdivision": "БРАСОВО", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 2, "name": "Молодовое", "subdivision": "БРАСОВО", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 3, "name": "Осотское", "subdivision": "БРАСОВО", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 4, "name": "Работьково", "subdivision": "БРАСОВО", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 5, "name": "Юшково", "subdivision": "БРАСОВО", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 6, "name": "Куприно", "subdivision": "БРАСОВО", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 7, "name": "Наумово", "subdivision": "КАЛУГА 1", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 8, "name": "Клюксы", "subdivision": "КАЛУГА 1", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 9, "name": "Алексеевка", "subdivision": "КАЛУГА 1", "work_start": "08:00", "work_end": "17:00"},
-    {"id": 10, "name": "Утешево", "subdivision": "КАЛУГА 1", "work_start": "08:00", "work_end": "17:00"}
-]
-
-# 5. Статические точки (бойни, фидлоты и т.д.)
-STATIC_POINTS = [
-    {"id": 101, "name": "БПСЖ", "type": "Бойня", "description": "Бойня КРС"},
-    {"id": 102, "name": "Фидлот Орел", "type": "Откорм", "description": "Откормочная площадка"},
-    {"id": 103, "name": "Фидлот Брянск", "type": "Откорм", "description": "Откормочная площадка"},
-    {"id": 104, "name": "Фидлот Севск", "type": "Откорм", "description": "Откормочная площадка"},
-    {"id": 105, "name": "Мойка", "type": "Мойка", "description": "Пункт мойки транспорта"}
-]
-
-# ============================================================================
-# ГЛОБАЛЬНЫЕ ДАННЫЕ (пока в памяти, потом в БД)
-# ============================================================================
-
-# Транспорт на сегодня
-daily_transport = []
-
-# Заявки на сегодня
-transport_requests = []
-
-# Результаты планирования
-plan_results = []
-
-# ============================================================================
-# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
-# ============================================================================
-
-def get_current_date():
-    """Получаем текущую дату в формате ДД.ММ.ГГГГ"""
-    return datetime.now().strftime("%d.%m.%Y")
-
-def get_day_of_week():
-    """Получаем день недели на русском"""
-    days = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-    return days[datetime.now().weekday()]
-
-# ============================================================================
-# ВЕБ-МАРШРУТЫ (СТРАНИЦЫ)
-# ============================================================================
+# Создаем папки если их нет
+os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+os.makedirs('static/data', exist_ok=True)
+os.makedirs('static/js', exist_ok=True)
+os.makedirs('static/css', exist_ok=True)
 
 @app.route('/')
 def index():
     """Главная страница"""
-    return render_template('index.html',
-                         current_date=get_current_date(),
-                         day_of_week=get_day_of_week(),
-                         transport_count=len(daily_transport),
-                         requests_count=len(transport_requests))
+    return render_template('index.html')
 
-@app.route('/transport')
-def transport_page():
-    """Страница ввода транспорта"""
-    return render_template('transport.html',
-                         transport_types=TRANSPORT_TYPES)
+@app.route('/planning')
+def planning():
+    """Страница планирования"""
+    return render_template('planning.html')
 
-@app.route('/requests')
-def requests_page():
-    """Страница ввода заявок"""
-    return render_template('requests.html',
-                         farms=FARMS,
-                         animal_groups=ANIMAL_GROUPS,
-                         move_types=MOVE_TYPES,
-                         static_points=STATIC_POINTS)
+@app.route('/results')
+def results():
+    """Страница результатов"""
+    return render_template('results.html')
 
-@app.route('/plan')
-def plan_page():
-    """Страница планирования и результатов"""
-    return render_template('plan.html',
-                         plan_results=plan_results,
-                         current_date=get_current_date(),
-                         day_of_week=get_day_of_week())
+# API endpoints
 
-# ============================================================================
-# API-МАРШРУТЫ (обработка данных)
-# ============================================================================
-
-@app.route('/api/save_transport', methods=['POST'])
-def save_transport():
-    """Сохранение данных о транспорте"""
-    try:
+@app.route('/api/transports', methods=['GET', 'POST'])
+def transports():
+    """API для работы с транспортом"""
+    if request.method == 'GET':
+        transports = Transport.query.all()
+        return jsonify([t.to_dict() for t in transports])
+    elif request.method == 'POST':
         data = request.json
-        global daily_transport
-        
-        # Очищаем старые данные
-        daily_transport = []
-        
-        # Сохраняем новые
-        for item in data:
-            if item['quantity'] > 0:
-                transport_type = next((t for t in TRANSPORT_TYPES if t['short'] == item['type']), None)
-                if transport_type:
-                    for _ in range(item['quantity']):
-                        daily_transport.append({
-                            'type': item['type'],
-                            'name': transport_type['name'],
-                            'capacity': transport_type['capacity_kg']
-                        })
-        
-        return jsonify({
-            'success': True,
-            'message': f'Сохранено {len(daily_transport)} единиц транспорта',
-            'count': len(daily_transport)
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 400
+        transport = Transport(
+            vehicle_type=data['vehicle_type'],
+            short_name=data.get('short_name'),
+            tonnage=data['tonnage'],
+            capacity_matrix=data.get('capacity_matrix', {})
+        )
+        db.session.add(transport)
+        db.session.commit()
+        return jsonify(transport.to_dict()), 201
 
-@app.route('/api/add_request', methods=['POST'])
-def add_request():
-    """Добавление новой заявки"""
-    try:
+@app.route('/api/animal-groups', methods=['GET'])
+def animal_groups():
+    """API для получения технологических групп"""
+    groups = AnimalGroup.query.all()
+    return jsonify([g.to_dict() for g in groups])
+
+@app.route('/api/farms', methods=['GET'])
+def farms():
+    """API для получения объектов"""
+    farms = Farm.query.all()
+    return jsonify([f.to_dict() for f in farms])
+
+@app.route('/api/requests', methods=['GET', 'POST'])
+def transport_requests():
+    """API для работы с заявками"""
+    if request.method == 'GET':
+        date_str = request.args.get('date')
+        if date_str:
+            try:
+                date = datetime.strptime(date_str, '%Y-%m-%d').date()
+                requests = TransportRequest.query.filter_by(date=date).all()
+            except:
+                requests = TransportRequest.query.all()
+        else:
+            requests = TransportRequest.query.all()
+        return jsonify([r.to_dict() for r in requests])
+    elif request.method == 'POST':
         data = request.json
-        global transport_requests
-        
-        # Создаём ID для заявки
-        request_id = len(transport_requests) + 1
-        
-        # Добавляем заявку
-        transport_requests.append({
-            'id': request_id,
-            'farm': data.get('farm'),
-            'animal_group': data.get('animal_group'),
-            'quantity': int(data.get('quantity', 0)),
-            'avg_weight': int(data.get('avg_weight', 0)),
-            'move_type': data.get('move_type'),
-            'destination': data.get('destination', ''),
-            'total_weight': int(data.get('quantity', 0)) * int(data.get('avg_weight', 0))
-        })
-        
-        return jsonify({
-            'success': True,
-            'message': 'Заявка добавлена',
-            'request_id': request_id,
-            'total_count': len(transport_requests)
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 400
+        # Здесь должна быть валидация данных
+        request_obj = TransportRequest(
+            date=datetime.strptime(data['date'], '%Y-%m-%d').date(),
+            farm_from_id=data['farm_from_id'],
+            farm_to_id=data['farm_to_id'],
+            animal_group_id=data['animal_group_id'],
+            quantity=data['quantity'],
+            avg_weight=data.get('avg_weight'),
+            total_weight=data.get('total_weight'),
+            transport_type=data['transport_type'],
+            priority=data.get('priority', 1)
+        )
+        db.session.add(request_obj)
+        db.session.commit()
+        return jsonify(request_obj.to_dict()), 201
 
-@app.route('/api/generate_plan', methods=['POST'])
-def generate_plan():
-    """Генерация плана перевозок"""
+@app.route('/api/plan', methods=['POST'])
+def create_plan():
+    """API для создания плана перевозок"""
+    data = request.json
+    date_str = data.get('date')
+    if not date_str:
+        return jsonify({'error': 'Date is required'}), 400
+    
     try:
-        global plan_results
+        date = datetime.strptime(date_str, '%Y-%m-%d').date()
         
-        # ПРОСТАЯ ЛОГИКА ПЛАНИРОВАНИЯ (пока заглушка)
-        # В следующих версиях здесь будет OR-Tools
+        # Получаем заявки на указанную дату
+        requests = TransportRequest.query.filter_by(date=date, status='pending').all()
         
-        if len(daily_transport) == 0:
-            return jsonify({
-                'success': False,
-                'error': 'Не указан транспорт на сегодня'
-            }), 400
+        # Получаем доступный транспорт
+        transports = Transport.query.filter_by(is_available=True).all()
         
-        if len(transport_requests) == 0:
-            return jsonify({
-                'success': False,
-                'error': 'Нет заявок на перевозку'
-            }), 400
+        # Создаем планировщик
+        planner = PlanGenerator(requests, transports)
         
-        # Создаём простой план (заглушка)
-        plan_results = []
-        vehicle_counter = 1
+        # Генерируем план
+        plan = planner.generate_plan()
         
-        for i, vehicle in enumerate(daily_transport[:5]):  # Первые 5 машин
-            if i < len(transport_requests):
-                request = transport_requests[i]
-                plan_results.append({
-                    'vehicle_id': f'ТС{vehicle_counter}',
-                    'vehicle_type': vehicle['type'],
-                    'route': f"{request['farm']} → {request.get('destination', 'БПСЖ')}",
-                    'animals': f"{request['quantity']} {request['animal_group']}",
-                    'total_weight': f"{request['total_weight']/1000:.1f}т",
-                    'load_time': '8:00',
-                    'arrival_time': '12:00',
-                    'move_type': request['move_type'],
-                    'status': 'запланировано'
-                })
-                vehicle_counter += 1
+        # Сохраняем план в базу данных
+        saved_routes = []
+        for route_data in plan['routes']:
+            route = Route(
+                date=date,
+                transport_id=route_data['transport_id'],
+                start_time=datetime.strptime(route_data['start_time'], '%H:%M').time(),
+                total_distance=route_data['total_distance'],
+                total_animals=route_data['total_animals'],
+                total_weight=route_data['total_weight']
+            )
+            db.session.add(route)
+            db.session.flush()  # Получаем ID для route
+            
+            # Добавляем точки маршрута
+            for point_data in route_data['points']:
+                point = RoutePoint(
+                    route_id=route.id,
+                    farm_id=point_data['farm_id'],
+                    request_id=point_data.get('request_id'),
+                    sequence=point_data['sequence'],
+                    action=point_data['action'],
+                    scheduled_time=datetime.strptime(point_data['scheduled_time'], '%H:%M').time(),
+                    quantity=point_data['quantity'],
+                    weight=point_data['weight'],
+                    loading_time=point_data.get('loading_time', 40)
+                )
+                db.session.add(point)
+            
+            saved_routes.append(route)
+        
+        db.session.commit()
         
         return jsonify({
             'success': True,
-            'message': f'Создан план для {len(plan_results)} транспортных средств',
-            'plan_count': len(plan_results)
+            'message': f'Plan created with {len(saved_routes)} routes',
+            'routes': [r.to_dict() for r in saved_routes]
         })
+        
     except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 400
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
 
-@app.route('/api/export_excel')
-def export_excel():
-    """Экспорт плана в Excel (заглушка)"""
-    # В следующих версиях здесь будет генерация Excel
-    return jsonify({
-        'success': True,
-        'message': 'Экспорт в Excel будет реализован в следующей версии',
-        'file_url': '#'
-    })
-# ============================================================================
-# КАРТА БИОБЕЗОПАСНОСТИ
-# ============================================================================
+@app.route('/api/export/<date>', methods=['GET'])
+def export_plan(date):
+    """Экспорт плана в Excel"""
+    try:
+        date_obj = datetime.strptime(date, '%Y-%m-%d').date()
+        
+        # Получаем маршруты на указанную дату
+        routes = Route.query.filter_by(date=date_obj).all()
+        
+        if not routes:
+            return jsonify({'error': 'No routes found for this date'}), 404
+        
+        # Экспортируем в Excel
+        exporter = ExcelExporter()
+        filepath = exporter.export_routes(routes, date_obj)
+        
+        return send_file(
+            filepath,
+            as_attachment=True,
+            download_name=f'transport_plan_{date}.xlsx',
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
-@app.route('/biosecurity_map')
-def biosecurity_map():
-    """Страница с картой биобезопасности"""
-    return render_template('biosecurity_map.html')
+@app.route('/api/upload-data', methods=['POST'])
+def upload_data():
+    """Загрузка данных из Excel файла"""
+    if 'file' not in request.files:
+        return jsonify({'error': 'No file uploaded'}), 400
+    
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'error': 'No file selected'}), 400
+    
+    if file and file.filename.endswith(('.xlsx', '.xls')):
+        try:
+            # Сохраняем файл
+            filename = f"upload_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+            filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+            file.save(filepath)
+            
+            # Обрабатываем данные
+            processor = DataProcessor(filepath)
+            result = processor.process_and_save(db)
+            
+            return jsonify({
+                'success': True,
+                'message': 'Data uploaded successfully',
+                'stats': result
+            })
+            
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+    else:
+        return jsonify({'error': 'Invalid file format. Please upload Excel file.'}), 400
+    # Добавляем после существующих endpoints в app.py
 
-@app.route('/api/get_farm_coordinates')
-def get_farm_coordinates():
-    """API для получения координат ферм для карты"""
-    return jsonify(farmCoordinates)
+@app.route('/api/reports', methods=['GET'])
+def get_reports():
+    """API для получения отчетов"""
+    try:
+        date_from_str = request.args.get('date_from')
+        date_to_str = request.args.get('date_to')
+        report_type = request.args.get('type', 'summary')
+        
+        # Преобразуем даты
+        date_from = datetime.strptime(date_from_str, '%Y-%m-%d').date() if date_from_str else date.today()
+        date_to = datetime.strptime(date_to_str, '%Y-%m-%d').date() if date_to_str else date.today()
+        
+        if report_type == 'summary':
+            # Сводный отчет по дням
+            reports = db.session.query(
+                Route.date,
+                db.func.count(Route.id).label('routes'),
+                db.func.sum(Route.total_animals).label('animals'),
+                db.func.sum(Route.total_weight).label('weight'),
+                db.func.sum(Route.total_distance).label('distance')
+            ).filter(
+                Route.date.between(date_from, date_to)
+            ).group_by(Route.date).order_by(Route.date).all()
+            
+            # Форматируем данные для диаграммы
+            chart_data = {
+                'labels': [r.date.strftime('%d.%m') for r in reports],
+                'animals': [r.animals or 0 for r in reports],
+                'routes': [r.routes or 0 for r in reports]
+            }
+            
+            # Топ ферм
+            top_farms = db.session.query(
+                Farm.name,
+                db.func.count(RoutePoint.id).label('activity')
+            ).join(RoutePoint, Farm.id == RoutePoint.farm_id)\
+             .join(Route, RoutePoint.route_id == Route.id)\
+             .filter(Route.date.between(date_from, date_to))\
+             .group_by(Farm.name)\
+             .order_by(db.desc('activity'))\
+             .limit(5).all()
+            
+            # Виды перевозок
+            transport_types = db.session.query(
+                TransportRequest.transport_type,
+                db.func.count(TransportRequest.id).label('count')
+            ).filter(
+                TransportRequest.date.between(date_from, date_to)
+            ).group_by(TransportRequest.transport_type).all()
+            
+            return jsonify({
+                'daily_summary': [
+                    {
+                        'date': r.date.strftime('%d.%m.%Y'),
+                        'routes': r.routes,
+                        'animals': r.animals or 0,
+                        'weight': r.weight or 0,
+                        'distance': r.distance or 0,
+                        'transports': r.routes,  # упрощенно
+                        'load_percent': 85,  # можно рассчитать
+                        'efficiency': 90     # можно рассчитать
+                    } for r in reports
+                ],
+                'chart_data': chart_data,
+                'top_farms': {
+                    'names': [f.name for f in top_farms],
+                    'values': [f.activity for f in top_farms]
+                },
+                'transport_types': {
+                    'names': [t.transport_type for t in transport_types],
+                    'values': [t.count for t in transport_types]
+                },
+                'total_animals': sum(r.animals or 0 for r in reports),
+                'total_weight': sum(r.weight or 0 for r in reports),
+                'total_transports': len(set([r.id for r in reports])),
+                'avg_load': 85  # можно рассчитать
+            })
+            
+        elif report_type == 'transport':
+            # Отчет по транспорту
+            transport_stats = db.session.query(
+                Transport.short_name,
+                Transport.vehicle_type,
+                db.func.count(Route.id).label('trips'),
+                db.func.sum(Route.total_animals).label('animals'),
+                db.func.sum(Route.total_weight).label('weight'),
+                db.func.sum(Route.total_distance).label('distance')
+            ).join(Route, Transport.id == Route.transport_id)\
+             .filter(Route.date.between(date_from, date_to))\
+             .group_by(Transport.id).all()
+            
+            return jsonify({
+                'transport_stats': [
+                    {
+                        'name': t.short_name or f"Транспорт {t.vehicle_type}",
+                        'type': t.vehicle_type,
+                        'trips': t.trips,
+                        'animals': t.animals or 0,
+                        'weight': t.weight or 0,
+                        'distance': t.distance or 0,
+                        'load_percent': round((t.animals or 0) / (t.trips * 25) * 100) if t.trips > 0 else 0,  # 25 - средняя вместимость
+                        'downtime': 15  # можно рассчитать
+                    } for t in transport_stats
+                ]
+            })
+            
+        elif report_type == 'farms':
+            # Отчет по фермам
+            farm_stats = []
+            farms = Farm.query.all()
+            
+            for farm in farms:
+                # Отправлено с фермы
+                sent = db.session.query(
+                    db.func.sum(TransportRequest.quantity)
+                ).filter(
+                    TransportRequest.farm_from_id == farm.id,
+                    TransportRequest.date.between(date_from, date_to)
+                ).scalar() or 0
+                
+                # Принято на ферму
+                received = db.session.query(
+                    db.func.sum(TransportRequest.quantity)
+                ).filter(
+                    TransportRequest.farm_to_id == farm.id,
+                    TransportRequest.date.between(date_from, date_to)
+                ).scalar() or 0
+                
+                # Маршруты через ферму
+                routes_count = db.session.query(
+                    db.func.count(RoutePoint.id)
+                ).join(Route, RoutePoint.route_id == Route.id)\
+                 .filter(
+                    RoutePoint.farm_id == farm.id,
+                    Route.date.between(date_from, date_to)
+                 ).scalar() or 0
+                
+                if sent > 0 or received > 0 or routes_count > 0:
+                    farm_stats.append({
+                        'name': farm.name,
+                        'type': farm.type,
+                        'sent': sent,
+                        'received': received,
+                        'balance': received - sent,
+                        'weight': (sent + received) * 350,  # упрощенно
+                        'routes': routes_count,
+                        'activity': min(100, routes_count * 10)  # упрощенно
+                    })
+            
+            return jsonify({
+                'farm_stats': farm_stats
+            })
+            
+        else:
+            return jsonify({'error': 'Unknown report type'}), 400
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
-@app.route('/api/get_static_points')
-def get_static_points():
-    """API для получения статических точек"""
-    return jsonify(staticPoints)
-
-@app.route('/api/get_subdivisions')
-def get_subdivisions():
-    """API для получения подразделений"""
-    subdivisions_data = {}
-    for sub_name, farms in subdivisions.items():
-        subdivisions_data[sub_name] = {
-            'count': len(farms),
-            'farms': [f['name'] for f in farms[:5]]  # первые 5 ферм для примера
+@app.route('/api/notifications', methods=['GET'])
+def get_notifications():
+    """API для получения уведомлений"""
+    # Здесь можно реализовать логику уведомлений
+    # Пока возвращаем тестовые данные
+    notifications = [
+        {
+            'id': 1,
+            'title': 'Новые заявки',
+            'message': 'Поступило 5 новых заявок на перевозку',
+            'type': 'info',
+            'read': False,
+            'created_at': datetime.now().isoformat()
+        },
+        {
+            'id': 2,
+            'title': 'План готов',
+            'message': 'План перевозок на сегодня сгенерирован',
+            'type': 'success',
+            'read': True,
+            'created_at': datetime.now().isoformat()
         }
-    return jsonify(subdivisions_data)
-# ============================================================================
-# ЗАПУСК ПРИЛОЖЕНИЯ
-# ============================================================================
+    ]
+    return jsonify(notifications)
+
+@app.route('/api/export-report', methods=['GET'])
+def export_report():
+    """Экспорт отчета в Excel"""
+    try:
+        date_from_str = request.args.get('date_from')
+        date_to_str = request.args.get('date_to')
+        report_type = request.args.get('type', 'summary')
+        
+        date_from = datetime.strptime(date_from_str, '%Y-%m-%d').date() if date_from_str else date.today()
+        date_to = datetime.strptime(date_to_str, '%Y-%m-%d').date() if date_to_str else date.today()
+        
+        # Получаем данные отчета
+        reports = get_reports_data(date_from, date_to, report_type)
+        
+        # Экспортируем в Excel
+        exporter = ExcelExporter()
+        filepath = exporter.export_report(reports, date_from, date_to, report_type)
+        
+        return send_file(
+            filepath,
+            as_attachment=True,
+            download_name=f'report_{report_type}_{date_from}_{date_to}.xlsx',
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/settings', methods=['GET', 'POST'])
+def app_settings():
+    """API для работы с настройками приложения"""
+    if request.method == 'GET':
+        # Возвращаем текущие настройки
+        settings = {
+            'work_start': '08:00',
+            'work_end': '20:00',
+            'loading_time': 40,
+            'avg_speed': 60,
+            'bio_security_enabled': True,
+            'auto_optimize': True,
+            'default_vehicle_capacity': 25
+        }
+        return jsonify(settings)
+    
+    elif request.method == 'POST':
+        # Сохраняем настройки
+        data = request.json
+        # Здесь можно сохранить в базу данных или файл
+        return jsonify({'success': True, 'message': 'Настройки сохранены'})
+
+def get_reports_data(date_from, date_to, report_type):
+    """Получение данных для отчета"""
+    # Это упрощенная версия, в реальном приложении здесь будет сложная логика
+    return {
+        'date_from': date_from,
+        'date_to': date_to,
+        'report_type': report_type,
+        'generated_at': datetime.now()
+    }
+
+@app.route('/api/initialize', methods=['POST'])
+def initialize_data():
+    """Инициализация начальных данных"""
+    try:
+        # Инициализируем базу данных
+        with app.app_context():
+            init_db()
+            
+            # Загружаем данные по умолчанию
+            processor = DataProcessor('static/data/default_data.xlsx')
+            processor.load_default_data(db)
+            
+            return jsonify({
+                'success': True,
+                'message': 'Database initialized with default data'
+            })
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
-    # Создаём папку для шаблонов, если её нет
-    os.makedirs('templates', exist_ok=True)
-    os.makedirs('static', exist_ok=True)
-    
-    print("=" * 60)
-    print("🐄 СИСТЕМА ПЛАНИРОВАНИЯ ПЕРЕВОЗОК КРС")
-    print("=" * 60)
-    print(f"Дата: {get_current_date()} ({get_day_of_week()})")
-    print("Запуск приложения...")
-    print("Откройте в браузере: http://localhost:5000")
-    print("=" * 60)
-    
+    with app.app_context():
+        init_db()
     app.run(debug=True, port=5000)

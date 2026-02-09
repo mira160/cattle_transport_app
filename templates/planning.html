@@ -1,0 +1,822 @@
+{% extends "base.html" %}
+
+{% block title %}Планирование перевозок{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <div class="card shadow-lg">
+            <div class="card-header bg-primary text-white">
+                <h3 class="card-title mb-0">
+                    <i class="fas fa-calendar-alt"></i> Планирование перевозок животных
+                </h3>
+            </div>
+            <div class="card-body">
+                <!-- Шаги планирования -->
+                <div class="steps mb-5">
+                    <div class="row text-center">
+                        <div class="col-md-3">
+                            <div class="step active" id="step1">
+                                <div class="step-circle">1</div>
+                                <div class="step-title">Выбор даты</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="step" id="step2">
+                                <div class="step-circle">2</div>
+                                <div class="step-title">Заявки</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="step" id="step3">
+                                <div class="step-circle">3</div>
+                                <div class="step-title">Транспорт</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="step" id="step4">
+                                <div class="step-circle">4</div>
+                                <div class="step-title">Генерация плана</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Шаг 1: Выбор даты -->
+                <div class="step-content" id="step1-content">
+                    <div class="row">
+                        <div class="col-md-8 offset-md-2">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Шаг 1: Выбор даты планирования</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="mb-4">
+                                        <label for="planningDate" class="form-label">
+                                            <i class="fas fa-calendar-day"></i> Дата планирования
+                                        </label>
+                                        <input type="date" class="form-control form-control-lg" 
+                                               id="planningDate" value="{{ today }}">
+                                        <div class="form-text">
+                                            Выберите дату, на которую нужно спланировать перевозки
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                                        <button class="btn btn-primary btn-lg" onclick="goToStep(2)">
+                                            Далее <i class="fas fa-arrow-right"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Шаг 2: Заявки на перевозку -->
+                <div class="step-content d-none" id="step2-content">
+                    <div class="row">
+                        <div class="col-md-12">
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">Шаг 2: Заявки на перевозку</h5>
+                                    <button class="btn btn-sm btn-outline-primary" onclick="addRequestModal()">
+                                        <i class="fas fa-plus"></i> Добавить заявку
+                                    </button>
+                                </div>
+                                <div class="card-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-hover" id="requestsTable">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Откуда</th>
+                                                    <th>Куда</th>
+                                                    <th>Группа животных</th>
+                                                    <th>Количество</th>
+                                                    <th>Вес (кг)</th>
+                                                    <th>Вид перевозки</th>
+                                                    <th>Приоритет</th>
+                                                    <th>Действия</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="requestsBody">
+                                                <!-- Данные будут загружены динамически -->
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    
+                                    <div class="d-grid gap-2 d-md-flex justify-content-md-between mt-4">
+                                        <button class="btn btn-secondary btn-lg" onclick="goToStep(1)">
+                                            <i class="fas fa-arrow-left"></i> Назад
+                                        </button>
+                                        <button class="btn btn-primary btn-lg" onclick="goToStep(3)">
+                                            Далее <i class="fas fa-arrow-right"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Шаг 3: Доступный транспорт -->
+                <div class="step-content d-none" id="step3-content">
+                    <div class="row">
+                        <div class="col-md-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Шаг 3: Доступный транспорт</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="alert alert-info">
+                                        <i class="fas fa-info-circle"></i> 
+                                        Укажите количество доступного транспорта на выбранную дату
+                                    </div>
+                                    
+                                    <div class="table-responsive">
+                                        <table class="table table-hover" id="transportTable">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Вид транспорта</th>
+                                                    <th>Краткое имя</th>
+                                                    <th>Тонаж</th>
+                                                    <th>Вместимость (голов)</th>
+                                                    <th>Доступно единиц</th>
+                                                    <th>Использовать</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="transportBody">
+                                                <!-- Данные будут загружены динамически -->
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    
+                                    <div class="d-grid gap-2 d-md-flex justify-content-md-between mt-4">
+                                        <button class="btn btn-secondary btn-lg" onclick="goToStep(2)">
+                                            <i class="fas fa-arrow-left"></i> Назад
+                                        </button>
+                                        <button class="btn btn-primary btn-lg" onclick="goToStep(4)">
+                                            Далее <i class="fas fa-arrow-right"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Шаг 4: Генерация плана -->
+                <div class="step-content d-none" id="step4-content">
+                    <div class="row">
+                        <div class="col-md-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Шаг 4: Генерация плана перевозок</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row mb-4">
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-body">
+                                                    <h6>Параметры планирования</h6>
+                                                    <div class="mb-3">
+                                                        <label class="form-label">Время начала работы:</label>
+                                                        <input type="time" class="form-control" id="workStartTime" value="08:00">
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label class="form-label">Время на погрузку (минут):</label>
+                                                        <input type="number" class="form-control" id="loadingTime" value="40" min="10" max="120">
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label class="form-label">Средняя скорость (км/ч):</label>
+                                                        <input type="number" class="form-control" id="avgSpeed" value="60" min="30" max="100">
+                                                    </div>
+                                                    <div class="form-check mb-3">
+                                                        <input class="form-check-input" type="checkbox" id="checkBioSecurity" checked>
+                                                        <label class="form-check-label">
+                                                            Проверять правила биобезопасности
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-body">
+                                                    <h6>Сводка</h6>
+                                                    <div id="planningSummary">
+                                                        <p class="text-muted">
+                                                            <i class="fas fa-spinner fa-spin"></i> Загрузка данных...
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="d-grid gap-2">
+                                        <button class="btn btn-success btn-lg" onclick="generatePlan()">
+                                            <i class="fas fa-magic"></i> Сгенерировать план перевозок
+                                        </button>
+                                    </div>
+                                    
+                                    <div class="d-grid gap-2 d-md-flex justify-content-md-between mt-4">
+                                        <button class="btn btn-secondary btn-lg" onclick="goToStep(3)">
+                                            <i class="fas fa-arrow-left"></i> Назад
+                                        </button>
+                                        <button class="btn btn-outline-primary btn-lg" onclick="previewPlan()">
+                                            <i class="fas fa-eye"></i> Предварительный просмотр
+                                        </button>
+                                    </div>
+                                    
+                                    <!-- Результаты планирования -->
+                                    <div class="mt-5 d-none" id="planResults">
+                                        <h5 class="border-bottom pb-2">Результаты планирования</h5>
+                                        <div id="planDetails">
+                                            <!-- Здесь будут отображаться результаты -->
+                                        </div>
+                                        <div class="mt-3">
+                                            <button class="btn btn-success" onclick="savePlan()">
+                                                <i class="fas fa-save"></i> Сохранить план
+                                            </button>
+                                            <button class="btn btn-primary" onclick="exportPlan()">
+                                                <i class="fas fa-file-excel"></i> Экспорт в Excel
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно добавления заявки -->
+<div class="modal fade" id="addRequestModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Добавление заявки на перевозку</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="requestForm">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Откуда (ферма/фидлот)</label>
+                                <select class="form-select" id="fromFarm" required>
+                                    <option value="">Выберите ферму...</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Куда (назначение)</label>
+                                <select class="form-select" id="toFarm" required>
+                                    <option value="">Выберите назначение...</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Группа животных</label>
+                                <select class="form-select" id="animalGroup" required>
+                                    <option value="">Выберите группу...</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Количество голов</label>
+                                <input type="number" class="form-control" id="quantity" min="1" max="1000" required>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Средний вес (кг)</label>
+                                <input type="number" class="form-control" id="avgWeight" min="50" max="1000" step="0.1" value="350">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Вид перевозки</label>
+                                <select class="form-select" id="transportType" required>
+                                    <option value="">Выберите вид...</option>
+                                    <option value="tovarnyj_uboj">Товарный убой</option>
+                                    <option value="mezhfermennye">Межферменные</option>
+                                    <option value="vyvoz_s_polej">Вывоз с полей</option>
+                                    <option value="san_brak">Сан. брак</option>
+                                    <option value="teh_brak">Тех. брак</option>
+                                    <option value="prodazha">Продажа</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Приоритет (1-5)</label>
+                                <select class="form-select" id="priority">
+                                    <option value="1">1 - Низкий</option>
+                                    <option value="2" selected>2 - Средний</option>
+                                    <option value="3">3 - Высокий</option>
+                                    <option value="4">4 - Срочный</option>
+                                    <option value="5">5 - Критический</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Комментарий</label>
+                                <textarea class="form-control" id="comment" rows="2"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="alert alert-info">
+                        <i class="fas fa-calculator"></i>
+                        Общий вес: <span id="totalWeightCalc">0</span> кг
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary" onclick="saveRequest()">Сохранить заявку</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно предварительного просмотра -->
+<div class="modal fade" id="previewModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Предварительный просмотр плана</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="previewContent">
+                    <!-- Здесь будет предварительный просмотр -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+                <button type="button" class="btn btn-primary" onclick="generatePlan()">
+                    <i class="fas fa-magic"></i> Сгенерировать окончательный план
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.steps {
+    position: relative;
+}
+
+.steps:before {
+    content: '';
+    position: absolute;
+    top: 25px;
+    left: 10%;
+    right: 10%;
+    height: 2px;
+    background-color: #dee2e6;
+    z-index: 1;
+}
+
+.step {
+    position: relative;
+    z-index: 2;
+}
+
+.step-circle {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background-color: #6c757d;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-weight: bold;
+    margin: 0 auto 10px;
+}
+
+.step.active .step-circle {
+    background-color: #0d6efd;
+}
+
+.step-title {
+    font-weight: 500;
+}
+
+.step-content {
+    transition: all 0.3s ease;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var currentStep = 1;
+var selectedDate = '';
+var requests = [];
+var transports = [];
+var planData = null;
+
+$(document).ready(function() {
+    // Устанавливаем сегодняшнюю дату по умолчанию
+    var today = new Date().toISOString().split('T')[0];
+    $('#planningDate').val(today);
+    selectedDate = today;
+    
+    // Загружаем данные для шага 2
+    loadFarms();
+    loadAnimalGroups();
+    loadRequests();
+    
+    // Загружаем данные для шага 3
+    loadTransports();
+    
+    // Обновляем сводку при изменении количества
+    $('#quantity, #avgWeight').on('input', function() {
+        updateTotalWeight();
+    });
+});
+
+function goToStep(step) {
+    // Скрываем все шаги
+    $('.step-content').addClass('d-none');
+    
+    // Убираем активный класс со всех шагов
+    $('.step').removeClass('active');
+    
+    // Показываем выбранный шаг
+    $('#step' + step + '-content').removeClass('d-none');
+    $('#step' + step).addClass('active');
+    
+    currentStep = step;
+    
+    // При переходе на шаг 4 обновляем сводку
+    if (step === 4) {
+        updatePlanningSummary();
+    }
+}
+
+function updatePlanningSummary() {
+    var summaryHtml = `
+        <p><strong>Дата:</strong> ${selectedDate}</p>
+        <p><strong>Заявок:</strong> ${requests.length}</p>
+        <p><strong>Транспортных средств:</strong> ${transports.filter(t => t.available > 0).length}</p>
+        <p><strong>Всего животных:</strong> ${requests.reduce((sum, r) => sum + (r.quantity || 0), 0)}</p>
+        <p><strong>Общий вес:</strong> ${requests.reduce((sum, r) => sum + ((r.quantity || 0) * (r.avg_weight || 350)), 0).toFixed(0)} кг</p>
+    `;
+    
+    $('#planningSummary').html(summaryHtml);
+}
+
+function loadFarms() {
+    $.ajax({
+        url: '/api/farms',
+        type: 'GET',
+        success: function(farms) {
+            var fromSelect = $('#fromFarm');
+            var toSelect = $('#toFarm');
+            
+            fromSelect.empty().append('<option value="">Выберите ферму...</option>');
+            toSelect.empty().append('<option value="">Выберите назначение...</option>');
+            
+            farms.forEach(function(farm) {
+                var option = `<option value="${farm.id}">${farm.name} (${farm.type})</option>`;
+                fromSelect.append(option);
+                toSelect.append(option);
+            });
+        }
+    });
+}
+
+function loadAnimalGroups() {
+    $.ajax({
+        url: '/api/animal-groups',
+        type: 'GET',
+        success: function(groups) {
+            var select = $('#animalGroup');
+            select.empty().append('<option value="">Выберите группу...</option>');
+            
+            groups.forEach(function(group) {
+                select.append(`<option value="${group.id}">${group.name}</option>`);
+            });
+        }
+    });
+}
+
+function loadRequests() {
+    $.ajax({
+        url: '/api/requests?date=' + selectedDate,
+        type: 'GET',
+        success: function(data) {
+            requests = data;
+            updateRequestsTable();
+        }
+    });
+}
+
+function updateRequestsTable() {
+    var tbody = $('#requestsBody');
+    tbody.empty();
+    
+    if (requests.length === 0) {
+        tbody.html(`
+            <tr>
+                <td colspan="8" class="text-center text-muted">
+                    Нет заявок на выбранную дату
+                </td>
+            </tr>
+        `);
+        return;
+    }
+    
+    requests.forEach(function(request) {
+        var row = `
+            <tr>
+                <td>${request.farm_from ? request.farm_from.name : 'Не указано'}</td>
+                <td>${request.farm_to ? request.farm_to.name : 'Не указано'}</td>
+                <td>${request.animal_group ? request.animal_group.name : 'Не указано'}</td>
+                <td>${request.quantity}</td>
+                <td>${request.total_weight ? request.total_weight.toFixed(0) : (request.quantity * (request.avg_weight || 350)).toFixed(0)}</td>
+                <td>${request.transport_type}</td>
+                <td>
+                    <span class="badge bg-${getPriorityBadgeColor(request.priority)}">
+                        ${request.priority}
+                    </span>
+                </td>
+                <td>
+                    <button class="btn btn-sm btn-danger" onclick="deleteRequest(${request.id})">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `;
+        tbody.append(row);
+    });
+}
+
+function getPriorityBadgeColor(priority) {
+    switch(parseInt(priority)) {
+        case 1: return 'secondary';
+        case 2: return 'info';
+        case 3: return 'warning';
+        case 4: return 'danger';
+        case 5: return 'dark';
+        default: return 'secondary';
+    }
+}
+
+function addRequestModal() {
+    $('#addRequestModal').modal('show');
+}
+
+function updateTotalWeight() {
+    var quantity = parseInt($('#quantity').val()) || 0;
+    var avgWeight = parseFloat($('#avgWeight').val()) || 0;
+    var totalWeight = quantity * avgWeight;
+    
+    $('#totalWeightCalc').text(totalWeight.toFixed(0));
+}
+
+function saveRequest() {
+    var formData = {
+        date: selectedDate,
+        farm_from_id: $('#fromFarm').val(),
+        farm_to_id: $('#toFarm').val(),
+        animal_group_id: $('#animalGroup').val(),
+        quantity: $('#quantity').val(),
+        avg_weight: $('#avgWeight').val(),
+        transport_type: $('#transportType').val(),
+        priority: $('#priority').val()
+    };
+    
+    // Проверка обязательных полей
+    if (!formData.farm_from_id || !formData.farm_to_id || !formData.animal_group_id || !formData.quantity) {
+        alert('Пожалуйста, заполните все обязательные поля');
+        return;
+    }
+    
+    $.ajax({
+        url: '/api/requests',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(formData),
+        success: function(response) {
+            $('#addRequestModal').modal('hide');
+            $('#requestForm')[0].reset();
+            loadRequests(); // Обновляем таблицу
+            updatePlanningSummary(); // Обновляем сводку
+        },
+        error: function(xhr) {
+            alert('Ошибка при сохранении заявки: ' + xhr.responseText);
+        }
+    });
+}
+
+function deleteRequest(requestId) {
+    if (confirm('Вы уверены, что хотите удалить эту заявку?')) {
+        // Здесь нужно добавить endpoint для удаления заявок
+        // Пока просто обновляем локальный массив
+        requests = requests.filter(r => r.id !== requestId);
+        updateRequestsTable();
+        updatePlanningSummary();
+    }
+}
+
+function loadTransports() {
+    $.ajax({
+        url: '/api/transports',
+        type: 'GET',
+        success: function(data) {
+            transports = data.map(t => ({...t, available: 0}));
+            updateTransportTable();
+        }
+    });
+}
+
+function updateTransportTable() {
+    var tbody = $('#transportBody');
+    tbody.empty();
+    
+    transports.forEach(function(transport, index) {
+        var capacity = transport.capacity_matrix ? Object.values(transport.capacity_matrix)[0] || 20 : 20;
+        
+        var row = `
+            <tr>
+                <td>${transport.vehicle_type}</td>
+                <td>${transport.short_name || 'Не указано'}</td>
+                <td>${transport.tonnage}</td>
+                <td>${capacity}</td>
+                <td>
+                    <input type="number" class="form-control form-control-sm" 
+                           min="0" max="10" value="0"
+                           onchange="updateTransportAvailable(${index}, this.value)"
+                           style="width: 80px;">
+                </td>
+                <td>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" 
+                               checked onchange="toggleTransportUse(${index}, this.checked)">
+                    </div>
+                </td>
+            </tr>
+        `;
+        tbody.append(row);
+    });
+}
+
+function updateTransportAvailable(index, value) {
+    transports[index].available = parseInt(value) || 0;
+}
+
+function toggleTransportUse(index, use) {
+    transports[index].use = use;
+}
+
+function previewPlan() {
+    // Здесь будет логика предварительного просмотра
+    $('#previewModal').modal('show');
+    
+    var previewContent = `
+        <div class="alert alert-info">
+            <i class="fas fa-info-circle"></i>
+            Предварительный просмотр плана для ${selectedDate}
+        </div>
+        <p>Будет сгенерировано примерно ${Math.ceil(requests.length / 3)} маршрутов</p>
+    `;
+    
+    $('#previewContent').html(previewContent);
+}
+
+function generatePlan() {
+    $('#previewModal').modal('hide');
+    
+    // Показываем индикатор загрузки
+    $('#planResults').addClass('d-none');
+    $('#planDetails').html(`
+        <div class="text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Загрузка...</span>
+            </div>
+            <p class="mt-2">Генерация плана перевозок...</p>
+        </div>
+    `);
+    
+    // Собираем параметры планирования
+    var planningParams = {
+        date: selectedDate,
+        work_start: $('#workStartTime').val(),
+        loading_time: $('#loadingTime').val(),
+        avg_speed: $('#avgSpeed').val(),
+        check_bio_security: $('#checkBioSecurity').is(':checked'),
+        transports: transports.filter(t => t.use !== false && t.available > 0)
+    };
+    
+    $.ajax({
+        url: '/api/plan',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(planningParams),
+        success: function(response) {
+            planData = response;
+            displayPlanResults(response);
+        },
+        error: function(xhr) {
+            $('#planDetails').html(`
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    Ошибка при генерации плана: ${xhr.responseText}
+                </div>
+            `);
+        }
+    });
+}
+
+function displayPlanResults(response) {
+    var html = `
+        <div class="alert alert-success">
+            <i class="fas fa-check-circle"></i>
+            План успешно сгенерирован!
+            Создано ${response.routes.length} маршрутов
+        </div>
+    `;
+    
+    response.routes.forEach(function(route, index) {
+        html += `
+            <div class="card mb-3">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        Маршрут ${index + 1}: ${route.transport_name} (${route.transport_type})
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p><strong>Начало:</strong> ${route.start_time}</p>
+                    <p><strong>Животных:</strong> ${route.total_animals}</p>
+                    <p><strong>Вес:</strong> ${route.total_weight} кг</p>
+                    <p><strong>Расстояние:</strong> ${route.total_distance} км</p>
+                    
+                    <h6 class="mt-3">Точки маршрута:</h6>
+                    <ol>
+        `;
+        
+        route.points.forEach(function(point) {
+            html += `
+                <li>
+                    ${point.scheduled_time} - ${point.farm_name} 
+                    (${point.action === 'loading' ? 'Погрузка' : 'Выгрузка'})
+                    - ${point.quantity} голов
+                </li>
+            `;
+        });
+        
+        html += `
+                    </ol>
+                </div>
+            </div>
+        `;
+    });
+    
+    $('#planDetails').html(html);
+    $('#planResults').removeClass('d-none');
+}
+
+function savePlan() {
+    if (!planData) {
+        alert('Сначала сгенерируйте план');
+        return;
+    }
+    
+    // Здесь будет логика сохранения плана в базу данных
+    alert('План успешно сохранен!');
+}
+
+function exportPlan() {
+    if (!selectedDate) {
+        alert('Сначала выберите дату');
+        return;
+    }
+    
+    window.open('/api/export/' + selectedDate, '_blank');
+}
+</script>
+{% endblock %}

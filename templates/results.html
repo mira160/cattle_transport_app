@@ -1,0 +1,472 @@
+{% extends "base.html" %}
+
+{% block title %}Результаты и отчеты{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <div class="card shadow-lg">
+            <div class="card-header bg-primary text-white">
+                <h3 class="card-title mb-0">
+                    <i class="fas fa-chart-bar"></i> Результаты и отчеты
+                </h3>
+            </div>
+            <div class="card-body">
+                <!-- Фильтры -->
+                <div class="row mb-4">
+                    <div class="col-md-12">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">Фильтры отчетов</h5>
+                                <div class="row">
+                                    <div class="col-md-3">
+                                        <label class="form-label">Период с</label>
+                                        <input type="date" class="form-control" id="dateFrom" value="{{ week_ago }}">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">по</label>
+                                        <input type="date" class="form-control" id="dateTo" value="{{ today }}">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Тип отчета</label>
+                                        <select class="form-select" id="reportType">
+                                            <option value="summary">Сводный отчет</option>
+                                            <option value="transport">По транспорту</option>
+                                            <option value="farms">По фермам</option>
+                                            <option value="animals">По группам животных</option>
+                                            <option value="efficiency">Эффективность перевозок</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">&nbsp;</label>
+                                        <button class="btn btn-primary w-100" onclick="loadReports()">
+                                            <i class="fas fa-filter"></i> Применить фильтры
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Диаграммы и статистика -->
+                <div class="row mb-4">
+                    <div class="col-md-8">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">Статистика перевозок</h5>
+                            </div>
+                            <div class="card-body">
+                                <canvas id="transportChart" height="250"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">Ключевые показатели</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <h6>Всего перевезено</h6>
+                                    <h2 id="totalAnimals">0</h2>
+                                    <small class="text-muted">голов животных</small>
+                                </div>
+                                <div class="mb-3">
+                                    <h6>Общий вес</h6>
+                                    <h2 id="totalWeight">0</h2>
+                                    <small class="text-muted">килограмм</small>
+                                </div>
+                                <div class="mb-3">
+                                    <h6>Использовано транспорта</h6>
+                                    <h2 id="totalTransports">0</h2>
+                                    <small class="text-muted">единиц</small>
+                                </div>
+                                <div class="mb-3">
+                                    <h6>Средняя загрузка</h6>
+                                    <h2 id="avgLoad">0%</h2>
+                                    <small class="text-muted">транспорта</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Детальные отчеты -->
+                <div class="row">
+                    <div class="col-md-12">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <h5 class="mb-0">Детальный отчет</h5>
+                                <div>
+                                    <button class="btn btn-sm btn-success" onclick="exportReport()">
+                                        <i class="fas fa-file-excel"></i> Экспорт в Excel
+                                    </button>
+                                    <button class="btn btn-sm btn-primary" onclick="printReport()">
+                                        <i class="fas fa-print"></i> Печать
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-hover" id="reportTable">
+                                        <thead class="table-light">
+                                            <tr id="reportHeaders">
+                                                <!-- Заголовки будут динамически меняться -->
+                                            </tr>
+                                        </thead>
+                                        <tbody id="reportBody">
+                                            <!-- Данные будут загружены динамически -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Дополнительные отчеты -->
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">Топ 5 ферм по активности</h5>
+                            </div>
+                            <div class="card-body">
+                                <canvas id="topFarmsChart" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">Распределение по видам перевозок</h5>
+                            </div>
+                            <div class="card-body">
+                                <canvas id="transportTypeChart" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var transportChart = null;
+var topFarmsChart = null;
+var transportTypeChart = null;
+
+$(document).ready(function() {
+    // Устанавливаем даты по умолчанию
+    var today = new Date();
+    var weekAgo = new Date();
+    weekAgo.setDate(today.getDate() - 7);
+    
+    $('#dateTo').val(today.toISOString().split('T')[0]);
+    $('#dateFrom').val(weekAgo.toISOString().split('T')[0]);
+    
+    // Загружаем отчеты
+    loadReports();
+});
+
+function loadReports() {
+    var dateFrom = $('#dateFrom').val();
+    var dateTo = $('#dateTo').val();
+    var reportType = $('#reportType').val();
+    
+    // Показываем индикатор загрузки
+    $('#reportBody').html(`
+        <tr>
+            <td colspan="10" class="text-center">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Загрузка...</span>
+                </div>
+                <p class="mt-2">Загрузка данных...</p>
+            </td>
+        </tr>
+    `);
+    
+    // Загружаем данные отчетов
+    $.ajax({
+        url: '/api/reports?date_from=' + dateFrom + '&date_to=' + dateTo + '&type=' + reportType,
+        type: 'GET',
+        success: function(response) {
+            updateCharts(response);
+            updateReportTable(response, reportType);
+            updateKeyMetrics(response);
+        },
+        error: function(xhr) {
+            $('#reportBody').html(`
+                <tr>
+                    <td colspan="10" class="text-center text-danger">
+                        Ошибка загрузки данных: ${xhr.responseText}
+                    </td>
+                </tr>
+            `);
+        }
+    });
+}
+
+function updateCharts(data) {
+    // Основная диаграмма перевозок
+    if (transportChart) {
+        transportChart.destroy();
+    }
+    
+    var ctx = document.getElementById('transportChart').getContext('2d');
+    transportChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.chart_data ? data.chart_data.labels : [],
+            datasets: [{
+                label: 'Количество животных',
+                data: data.chart_data ? data.chart_data.animals : [],
+                backgroundColor: 'rgba(54, 162, 235, 0.5)',
+                borderColor: 'rgba(54, 162, 235, 1)',
+                borderWidth: 1
+            }, {
+                label: 'Количество маршрутов',
+                data: data.chart_data ? data.chart_data.routes : [],
+                backgroundColor: 'rgba(255, 99, 132, 0.5)',
+                borderColor: 'rgba(255, 99, 132, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Динамика перевозок по дням'
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+    
+    // Диаграмма топ ферм
+    if (topFarmsChart) {
+        topFarmsChart.destroy();
+    }
+    
+    var ctx2 = document.getElementById('topFarmsChart').getContext('2d');
+    topFarmsChart = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+            labels: data.top_farms ? data.top_farms.names : [],
+            datasets: [{
+                data: data.top_farms ? data.top_farms.values : [],
+                backgroundColor: [
+                    '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Топ 5 ферм по активности'
+                }
+            }
+        }
+    });
+    
+    // Диаграмма видов перевозок
+    if (transportTypeChart) {
+        transportTypeChart.destroy();
+    }
+    
+    var ctx3 = document.getElementById('transportTypeChart').getContext('2d');
+    transportTypeChart = new Chart(ctx3, {
+        type: 'pie',
+        data: {
+            labels: data.transport_types ? data.transport_types.names : [],
+            datasets: [{
+                data: data.transport_types ? data.transport_types.values : [],
+                backgroundColor: [
+                    '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', 
+                    '#9966FF', '#FF9F40', '#8AC926', '#1982C4'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Распределение по видам перевозок'
+                }
+            }
+        }
+    });
+}
+
+function updateReportTable(data, reportType) {
+    var headers = $('#reportHeaders');
+    var body = $('#reportBody');
+    
+    headers.empty();
+    body.empty();
+    
+    switch(reportType) {
+        case 'summary':
+            headers.html(`
+                <th>Дата</th>
+                <th>Маршрутов</th>
+                <th>Животных</th>
+                <th>Вес (кг)</th>
+                <th>Расстояние (км)</th>
+                <th>Транспорта</th>
+                <th>Загрузка</th>
+                <th>Эффективность</th>
+            `);
+            
+            if (data.daily_summary && data.daily_summary.length > 0) {
+                data.daily_summary.forEach(function(row) {
+                    body.append(`
+                        <tr>
+                            <td>${row.date}</td>
+                            <td>${row.routes}</td>
+                            <td>${row.animals}</td>
+                            <td>${row.weight}</td>
+                            <td>${row.distance}</td>
+                            <td>${row.transports}</td>
+                            <td>${row.load_percent}%</td>
+                            <td>
+                                <div class="progress" style="height: 20px;">
+                                    <div class="progress-bar" role="progressbar" 
+                                         style="width: ${row.efficiency}%;">
+                                        ${row.efficiency}%
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    `);
+                });
+            } else {
+                body.append(`
+                    <tr>
+                        <td colspan="8" class="text-center text-muted">
+                            Нет данных за выбранный период
+                        </td>
+                    </tr>
+                `);
+            }
+            break;
+            
+        case 'transport':
+            headers.html(`
+                <th>Транспорт</th>
+                <th>Тип</th>
+                <th>Рейсов</th>
+                <th>Животных</th>
+                <th>Вес (кг)</th>
+                <th>Расстояние (км)</th>
+                <th>Средняя загрузка</th>
+                <th>Простой</th>
+            `);
+            
+            if (data.transport_stats && data.transport_stats.length > 0) {
+                data.transport_stats.forEach(function(row) {
+                    body.append(`
+                        <tr>
+                            <td>${row.name}</td>
+                            <td>${row.type}</td>
+                            <td>${row.trips}</td>
+                            <td>${row.animals}</td>
+                            <td>${row.weight}</td>
+                            <td>${row.distance}</td>
+                            <td>
+                                <div class="progress" style="height: 20px;">
+                                    <div class="progress-bar" role="progressbar" 
+                                         style="width: ${row.load_percent}%;">
+                                        ${row.load_percent}%
+                                    </div>
+                                </div>
+                            </td>
+                            <td>${row.downtime}%</td>
+                        </tr>
+                    `);
+                });
+            }
+            break;
+            
+        case 'farms':
+            headers.html(`
+                <th>Ферма</th>
+                <th>Тип</th>
+                <th>Отправлено</th>
+                <th>Принято</th>
+                <th>Баланс</th>
+                <th>Вес (кг)</th>
+                <th>Маршрутов</th>
+                <th>Активность</th>
+            `);
+            
+            if (data.farm_stats && data.farm_stats.length > 0) {
+                data.farm_stats.forEach(function(row) {
+                    var balanceClass = row.balance > 0 ? 'text-success' : (row.balance < 0 ? 'text-danger' : '');
+                    body.append(`
+                        <tr>
+                            <td>${row.name}</td>
+                            <td>${row.type}</td>
+                            <td>${row.sent}</td>
+                            <td>${row.received}</td>
+                            <td class="${balanceClass}">${row.balance}</td>
+                            <td>${row.weight}</td>
+                            <td>${row.routes}</td>
+                            <td>
+                                <div class="progress" style="height: 20px;">
+                                    <div class="progress-bar bg-info" role="progressbar" 
+                                         style="width: ${row.activity}%;">
+                                        ${row.activity}%
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    `);
+                });
+            }
+            break;
+            
+        default:
+            body.append(`
+                <tr>
+                    <td colspan="10" class="text-center text-muted">
+                        Отчет в разработке
+                    </td>
+                </tr>
+            `);
+    }
+}
+
+function updateKeyMetrics(data) {
+    $('#totalAnimals').text(data.total_animals || 0);
+    $('#totalWeight').text(data.total_weight ? data.total_weight.toLocaleString() : 0);
+    $('#totalTransports').text(data.total_transports || 0);
+    $('#avgLoad').text(data.avg_load ? data.avg_load + '%' : '0%');
+}
+
+function exportReport() {
+    var dateFrom = $('#dateFrom').val();
+    var dateTo = $('#dateTo').val();
+    var reportType = $('#reportType').val();
+    
+    var url = `/api/export-report?date_from=${dateFrom}&date_to=${dateTo}&type=${reportType}`;
+    window.open(url, '_blank');
+}
+
+function printReport() {
+    window.print();
+}
+</script>
+{% endblock %}
